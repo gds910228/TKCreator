@@ -20,6 +20,31 @@
 - ✅ 支持真实 API 和 Mock 模式切换
 - ✅ 下载生成文件到本地存储
 
+### [2026-02-16 后续] 真实 API 集成
+
+#### Sora2 视频生成 API 对接
+- ✅ API 端点：POST https://api.tu-zi.com/v1/videos
+- ✅ 支持参数：model (sora-2/sora-2-pro), prompt, seconds, size, input_reference
+- ✅ 时长映射：4s/8s/12s/25s
+- ✅ 尺寸映射：1280x720(横屏), 720x1280(竖屏)
+- ✅ 查询接口：GET /v1/videos/{video_id}
+- ✅ 响应字段：status, progress, video_url
+
+#### Nano Banana 图片生成 API 对接
+- ✅ API 端点：POST https://api.tu-zi.com/v1/videos
+- ✅ 使用模型：gemini-3-pro-image-preview-2k-async
+- ✅ 支持参数：model, prompt, size, input_reference(多图)
+- ✅ 支持的尺寸比例：1:1, 16:9, 9:16, 3:2, 2:3, 4:3, 3:4 等
+- ✅ 查询接口：GET /v1/videos/{id}
+- ✅ 响应字段：status, progress, video_url
+
+#### 代码更新
+- ✅ 更新 ai_generation_service.py (499 行)
+- ✅ Sora2Service 类实现完整 API 调用
+- ✅ NanoBananaService 类实现完整 API 调用
+- ✅ 参考图片下载和上传功能
+- ✅ 完整错误处理和日志记录
+
 ### 测试验证
 - ✅ 后端服务启动正常 (http://localhost:8000)
 - ✅ 前端服务启动正常 (http://localhost:3000)
