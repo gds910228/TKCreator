@@ -1,6 +1,6 @@
 # TKCreator .gitignore
 
-TKCreator-api/env
+TKCreator-api/venv
 TKCreator-web/node_modules
 
 # Dependencies
