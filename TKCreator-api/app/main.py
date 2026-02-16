@@ -3,7 +3,10 @@ TKCreator API - Main Application
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from app.config import settings
 from app.routers import auth, users, tasks, assets, credits, digital_humans, tiktok
@@ -15,7 +18,14 @@ async def lifespan(app: FastAPI):
     """Application lifespan events"""
     # Startup
     print(f"🚀 {settings.APP_NAME} v{settings.APP_VERSION} starting...")
+
+    # Ensure uploads directory exists
+    uploads_dir = Path(__file__).parent.parent / "public" / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    print(f"📁 Uploads directory: {uploads_dir}")
+
     yield
+
     # Shutdown
     print(f"👋 {settings.APP_NAME} shutting down...")
 
@@ -42,6 +52,10 @@ app.add_middleware(
 
 # Setup exception handlers
 setup_exception_handlers(app)
+
+# Mount static files for uploads
+uploads_dir = Path(__file__).parent.parent / "public" / "uploads"
+app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 # Include routers
 app.include_router(auth.router, prefix=f"{settings.API_PREFIX}/auth", tags=["Authentication"])

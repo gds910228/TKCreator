@@ -4,10 +4,14 @@ Task service - handles video/image generation tasks
 from typing import Optional, List
 from datetime import datetime
 import uuid
+import asyncio
 
 from supabase import create_client, Client
+from loguru import logger
 
 from app.config import settings
+from app.services.ai_generation_service import get_sora2_service, get_nano_banana_service
+from app.services.storage_service import get_storage
 
 
 # Initialize Supabase client
@@ -138,42 +142,105 @@ async def _trigger_generation_task(
     model: str,
     input_params: dict
 ):
-    """Trigger the actual generation task"""
+    """Trigger the actual generation task using AI services"""
     # Update status to queued
     await update_task_status(task_id, "queued")
 
-    # In production, this would call Trigger.dev or similar
-    # For now, we'll use a mock implementation
-    import asyncio
+    # Get appropriate AI service based on model
+    if "sora" in model.lower() or "veo" in model.lower():
+        ai_service = get_sora2_service()
+    elif "nano" in model.lower() or "banana" in model.lower():
+        ai_service = get_nano_banana_service()
+    else:
+        # Default to Sora2 for video tasks
+        ai_service = get_sora2_service()
 
-    async def mock_generation():
-        """Mock generation process"""
-        # Simulate processing
-        await update_task_status(task_id, "processing", 10)
-        await asyncio.sleep(2)
+    async def run_generation():
+        """Run the generation process"""
+        try:
+            # Step 1: Create external generation task
+            logger.info(f"Creating generation task for {task_id}")
 
-        await update_task_status(task_id, "processing", 30)
-        await asyncio.sleep(2)
+            # Prepare parameters based on task type
+            if task_type == "image_model":
+                # Image generation
+                generation_task = await ai_service.create_generation_task(
+                    prompt=input_params.get("prompt", ""),
+                    image_urls=input_params.get("image_urls", []),
+                    resolution=input_params.get("resolution", "1024x1024"),
+                    quantity=input_params.get("quantity", 1)
+                )
+            else:
+                # Video generation
+                generation_task = await ai_service.create_generation_task(
+                    prompt=input_params.get("prompt", ""),
+                    duration=input_params.get("duration", 12),
+                    image_prompt_urls=input_params.get("image_urls", []),
+                    model_specific_params=input_params.get("model_specific_params", {})
+                )
 
-        await update_task_status(task_id, "processing", 60)
-        await asyncio.sleep(2)
+            external_task_id = generation_task.get("external_task_id")
+            logger.info(f"External task created: {external_task_id}")
 
-        await update_task_status(task_id, "processing", 90)
-        await asyncio.sleep(1)
+            # Step 2: Update status to processing
+            await update_task_status(task_id, "processing", 10)
 
-        # Complete with mock output
-        mock_outputs = [
-            f"https://storage.example.com/output/{task_id}_1.mp4",
-            f"https://storage.example.com/output/{task_id}_2.mp4",
-        ] if input_params.get("quantity", 1) > 1 else [
-            f"https://storage.example.com/output/{task_id}.mp4"
-        ]
+            # Step 3: Poll until completion
+            logger.info(f"Polling task {external_task_id}...")
+            result = await ai_service.poll_until_complete(
+                external_task_id,
+                poll_interval=5,
+                timeout=settings.TASK_TIMEOUT_SECONDS
+            )
 
-        await update_task_status(
-            task_id,
-            "completed",
-            output_urls=mock_outputs
-        )
+            if result["status"] == "completed":
+                # Step 4: Download and save output files
+                storage = get_storage()
+                output_urls = []
 
-    # Start mock generation in background
-    asyncio.create_task(mock_generation())
+                for url in result.get("output_urls", []):
+                    try:
+                        # Download and save file
+                        file_type = "image" if task_type == "image_model" else "video"
+                        local_url = await storage.download_and_save(
+                            url,
+                            filename=f"{task_id}_{uuid.uuid4().hex[:8]}",
+                            file_type=file_type
+                        )
+                        output_urls.append(local_url)
+                        logger.info(f"Saved file to: {local_url}")
+                    except Exception as e:
+                        logger.error(f"Failed to download {url}: {e}")
+                        # Use original URL as fallback
+                        output_urls.append(url)
+
+                # Step 5: Update task as completed
+                await update_task_status(
+                    task_id,
+                    "completed",
+                    output_urls=output_urls
+                )
+                logger.info(f"Task {task_id} completed successfully")
+
+            elif result["status"] == "failed":
+                await update_task_status(
+                    task_id,
+                    "failed",
+                    error_message=result.get("error", "Unknown error")
+                )
+                logger.error(f"Task {task_id} failed: {result.get('error')}")
+
+            elif result["status"] == "cancelled":
+                await update_task_status(task_id, "cancelled")
+                logger.info(f"Task {task_id} was cancelled")
+
+        except Exception as e:
+            logger.error(f"Generation task failed: {e}")
+            await update_task_status(
+                task_id,
+                "failed",
+                error_message=str(e)
+            )
+
+    # Start generation in background
+    asyncio.create_task(run_generation())

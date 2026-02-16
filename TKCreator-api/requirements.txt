@@ -23,6 +23,7 @@ python-multipart==0.0.6
 # HTTP client
 httpx>=0.27.0
 aiohttp==3.9.1
+aiofiles>=23.2.1
 
 # Task queue (Trigger.dev integration - commented out for now)
 # trigger.dev SDK will be added when available

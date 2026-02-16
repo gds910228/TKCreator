@@ -1,0 +1,186 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - navigation [ref=e3]:
+      - generic [ref=e4]:
+        - link "TK TKCreator" [ref=e5] [cursor=pointer]:
+          - /url: /
+          - generic [ref=e7]: TK
+          - generic [ref=e8]: TKCreator
+        - generic [ref=e9]:
+          - link "功能特性" [ref=e10] [cursor=pointer]:
+            - /url: "#features"
+          - link "价格方案" [ref=e11] [cursor=pointer]:
+            - /url: "#pricing"
+          - link "进入工作台" [ref=e12] [cursor=pointer]:
+            - /url: /dashboard
+            - button "进入工作台" [ref=e13]:
+              - img [ref=e14]
+              - text: 进入工作台
+    - generic [ref=e18]:
+      - heading "TKCreator.ai 跨境电商AI视频广告平台" [level=1] [ref=e19]:
+        - text: TKCreator.ai
+        - text: 跨境电商AI视频广告平台
+      - paragraph [ref=e20]: 不只是AI视频生成工具，更是从内容生成到多渠道分发的新一代AI广告平台。
+      - generic [ref=e21]:
+        - link "进入工作台" [ref=e22] [cursor=pointer]:
+          - /url: /dashboard
+          - button "进入工作台" [ref=e23]:
+            - img [ref=e24]
+            - text: 进入工作台
+        - link "查看介绍文档" [ref=e26] [cursor=pointer]:
+          - /url: https://docs.tkcreator.ai
+          - button "查看介绍文档" [ref=e27]
+    - generic [ref=e29]:
+      - generic [ref=e30]:
+        - paragraph [ref=e31]: AI Content Engine
+        - heading "AI广告内容生成引擎" [level=2] [ref=e32]
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - img [ref=e36]
+          - heading "一站创作" [level=3] [ref=e38]
+          - paragraph [ref=e39]: 集成Sora2、Veo3和Nano Banana Pro等主流AI模型，无需跳转，一站式完成创作。
+        - generic [ref=e40]:
+          - img [ref=e42]
+          - heading "一键成片" [level=3] [ref=e44]
+          - paragraph [ref=e45]: 预设多种视频模板，AI一键批量生成优质广告视频内容，效率提升10倍。
+        - generic [ref=e46]:
+          - img [ref=e48]
+          - heading "爆款复刻" [level=3] [ref=e51]
+          - paragraph [ref=e52]: AI自动拆解爆款视频的脚本结构及风格，一键完成模仿复刻，蹭热点更轻松。
+        - generic [ref=e53]:
+          - img [ref=e55]
+          - heading "数字分身" [level=3] [ref=e58]
+          - paragraph [ref=e59]: 自定义创建AI数字人角色，一键克隆形象声音，轻松组建AI达人矩阵。
+    - generic [ref=e62]:
+      - generic [ref=e63]:
+        - generic [ref=e64]:
+          - img [ref=e65]
+          - text: API
+        - paragraph [ref=e68]: TIKTOK 官方合作伙伴
+        - heading "TikTok官方API发布" [level=2] [ref=e69]
+        - generic [ref=e70]:
+          - generic [ref=e71]:
+            - img [ref=e73]
+            - generic [ref=e76]:
+              - heading "直连发布" [level=4] [ref=e77]
+              - paragraph [ref=e78]: 直连TikTok官方API，一键发布挂车视频图文，告别繁琐的手动上传。
+          - generic [ref=e79]:
+            - img [ref=e81]
+            - generic [ref=e83]:
+              - heading "合规安全" [level=4] [ref=e84]
+              - paragraph [ref=e85]: 多账号安全管理，内容合规预审机制，提前规避风险，抢占流量先机。
+        - generic [ref=e86]:
+          - generic [ref=e87]: 目前已支持市场
+          - generic [ref=e88]: 美国
+      - paragraph [ref=e91]: TikTok API Demo
+    - generic [ref=e93]:
+      - generic [ref=e94]:
+        - heading "灵活定价，满足不同阶段需求" [level=2] [ref=e95]
+        - paragraph [ref=e96]: 选择最适合您的方案
+      - generic [ref=e97]:
+        - generic [ref=e98]:
+          - generic [ref=e99]:
+            - heading "免费版" [level=3] [ref=e100]
+            - paragraph [ref=e101]: 适合体验与测试
+          - generic [ref=e102]:
+            - generic [ref=e104]: 免费
+            - paragraph [ref=e105]: 永久免费使用
+          - generic [ref=e106]:
+            - generic [ref=e107]:
+              - img [ref=e108]
+              - generic [ref=e111]: 赠送20积分
+            - paragraph [ref=e112]: 最多生成4条视频，10张图片
+          - list [ref=e113]:
+            - listitem [ref=e114]:
+              - img [ref=e115]
+              - generic [ref=e118]: 生成最长15秒视频
+            - listitem [ref=e119]:
+              - img [ref=e120]
+              - generic [ref=e123]: 生成无水印视频/图片
+            - listitem [ref=e124]:
+              - img [ref=e125]
+              - generic [ref=e128]: 可创建专属数字人角色
+          - link "免费开始" [ref=e129] [cursor=pointer]:
+            - /url: /dashboard
+            - button "免费开始" [ref=e130]
+        - generic [ref=e131]:
+          - generic [ref=e132]: 超高性价比
+          - generic [ref=e133]:
+            - heading "初创版 (Starter)" [level=3] [ref=e134]
+            - paragraph [ref=e135]: 适合个人卖家与起步阶段
+          - generic [ref=e136]:
+            - generic [ref=e137]:
+              - generic [ref=e138]: $29
+              - generic [ref=e139]: USD/月
+            - paragraph [ref=e140]: USD/月
+          - generic [ref=e141]:
+            - generic [ref=e142]:
+              - img [ref=e143]
+              - generic [ref=e146]: 赠送900积分
+            - paragraph [ref=e147]: 最多生成180条视频，450张图片
+          - list [ref=e148]:
+            - listitem [ref=e149]:
+              - img [ref=e150]
+              - generic [ref=e153]: 生成最长25秒视频
+            - listitem [ref=e154]:
+              - img [ref=e155]
+              - generic [ref=e158]: 可用Sora2官标接口
+            - listitem [ref=e159]:
+              - img [ref=e160]
+              - generic [ref=e163]: 作品仅自己可见
+          - link "立即购买" [ref=e164] [cursor=pointer]:
+            - /url: /pricing
+            - button "立即购买" [ref=e165]
+        - generic [ref=e166]:
+          - generic [ref=e167]:
+            - heading "专业版 (Pro)" [level=3] [ref=e168]
+            - paragraph [ref=e169]: 适合规模化运营团队
+          - generic [ref=e170]:
+            - generic [ref=e171]:
+              - generic [ref=e172]: $109
+              - generic [ref=e173]: USD/月
+            - paragraph [ref=e174]: USD/月
+          - generic [ref=e175]:
+            - generic [ref=e176]:
+              - img [ref=e177]
+              - generic [ref=e180]: 赠送4000积分
+            - paragraph [ref=e181]: 最多生成800条视频，2000张图片
+          - list [ref=e182]:
+            - listitem [ref=e183]:
+              - img [ref=e184]
+              - generic [ref=e187]: 生成最长25秒视频
+            - listitem [ref=e188]:
+              - img [ref=e189]
+              - generic [ref=e192]: 可用Sora2官标接口
+            - listitem [ref=e193]:
+              - img [ref=e194]
+              - generic [ref=e197]: 可加入微信社群
+          - link "立即购买" [ref=e198] [cursor=pointer]:
+            - /url: /pricing
+            - button "立即购买" [ref=e199]
+    - generic [ref=e201]:
+      - heading "立即体验AI驱动的TikTok电商增长" [level=2] [ref=e202]
+      - paragraph [ref=e203]: 告别内容焦虑，高效触达精准客户。
+      - link "立即免费开始 — 生成您的第一个视频" [ref=e204] [cursor=pointer]:
+        - /url: /dashboard
+        - button "立即免费开始 — 生成您的第一个视频" [ref=e205]
+    - contentinfo [ref=e206]:
+      - generic [ref=e207]:
+        - generic [ref=e208]:
+          - generic [ref=e209]:
+            - generic [ref=e211]: TK
+            - generic [ref=e212]:
+              - heading "法律条款" [level=4] [ref=e213]
+              - generic [ref=e214]:
+                - link "服务条款" [ref=e215] [cursor=pointer]:
+                  - /url: /terms
+                - link "隐私政策" [ref=e216] [cursor=pointer]:
+                  - /url: /policy
+          - generic [ref=e217]:
+            - heading "联系客服" [level=4] [ref=e218]
+            - link "support@tkcreator.ai" [ref=e220] [cursor=pointer]:
+              - /url: mailto:support@tkcreator.ai
+        - generic [ref=e221]: © 2026 TKCreator All Rights Reserved
+  - button "Open Next.js Dev Tools" [ref=e227] [cursor=pointer]:
+    - img [ref=e228]
+  - alert [ref=e231]
