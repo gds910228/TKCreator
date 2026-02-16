@@ -1,0 +1,394 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
+import {
+  Sparkles,
+  Plus,
+  Image as ImageIcon,
+  AlertCircle,
+  Trash2,
+  Download,
+  ChevronUp,
+  ChevronDown,
+} from "lucide-react"
+import {
+  Button,
+  Card,
+  CardContent,
+  Textarea,
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+  Progress,
+} from "@/components/ui"
+import { tasksApi, creditsApi, type Task, type CreateTaskRequest } from "@/lib/api"
+import { useAuthStore } from "@/lib/store"
+
+const models = [
+  { id: "nano_banana_pro", name: "Nano Banana Pro", credits: 2, paid: false },
+  { id: "flux_pro", name: "Flux Pro", credits: 3, paid: false },
+  { id: "dalle3", name: "DALL-E 3", credits: 5, paid: true },
+]
+
+const sizes = [
+  { id: "1024x1024", name: "1:1 方形" },
+  { id: "1024x1792", name: "9:16 竖屏" },
+  { id: "1792x1024", name: "16:9 横屏" },
+]
+
+const CREDITS_COST: Record<string, number> = {
+  "nano_banana_pro": 2,
+  "flux_pro": 3,
+  "dalle3": 5,
+}
+
+const statusLabels: Record<string, string> = {
+  pending: "等待中",
+  queued: "排队中",
+  processing: "处理中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+}
+
+export default function ImageGeneratePage() {
+  const router = useRouter()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const [creditsBalance, setCreditsBalance] = useState<number>(20)
+  const [recentTasks, setRecentTasks] = useState<Task[]>([])
+
+  const [form, setForm] = useState({
+    model: "nano_banana_pro",
+    prompt: "",
+    size: "1024x1024",
+    quantity: 1,
+  })
+
+  // Load credits balance on mount
+  useEffect(() => {
+    const loadCredits = async () => {
+      try {
+        const credits = await creditsApi.getCredits()
+        setCreditsBalance(credits.balance)
+      } catch (err) {
+        console.error("Failed to load credits:", err)
+      }
+    }
+    loadCredits()
+  }, [])
+
+  // Load recent tasks
+  useEffect(() => {
+    const loadTasks = async () => {
+      try {
+        const response = await tasksApi.getTasks({ task_type: 'image_model', limit: 5 })
+        setRecentTasks(response.data)
+      } catch (err) {
+        console.error("Failed to load tasks:", err)
+      }
+    }
+    loadTasks()
+  }, [])
+
+  const calculateCredits = () => {
+    const modelCost = CREDITS_COST[form.model] || 2
+    return modelCost * form.quantity
+  }
+
+  const handleSubmit = async () => {
+    setError("")
+
+    if (!form.prompt) {
+      setError("请输入提示词")
+      return
+    }
+
+    const creditsNeeded = calculateCredits()
+    if (creditsNeeded > creditsBalance) {
+      setError("积分不足，请充值后再试")
+      return
+    }
+
+    setLoading(true)
+    try {
+      const taskData: CreateTaskRequest = {
+        task_type: "image_model",
+        model: form.model as any,
+        input_params: {
+          prompt: form.prompt,
+          resolution: form.size,
+          quantity: form.quantity,
+        },
+      }
+
+      const task = await tasksApi.createTask(taskData)
+      console.log("Task created:", task)
+
+      const credits = await creditsApi.getCredits()
+      setCreditsBalance(credits.balance)
+
+      router.push("/dashboard")
+    } catch (err: any) {
+      console.error("Failed to create task:", err)
+      setError(err.message || "创建任务失败，请稍后重试")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleCancelTask = async (taskId: string) => {
+    try {
+      await tasksApi.deleteTask(taskId)
+      setRecentTasks(prev => prev.filter(t => t.id !== taskId))
+    } catch (err: any) {
+      console.error("Failed to cancel task:", err)
+    }
+  }
+
+  const handleDownload = (url: string) => {
+    window.open(url, '_blank')
+  }
+
+  const getTaskLabel = (task: Task) => {
+    return (
+      (task.input_params?.prompt as string) ||
+      `图片生成 #${task.id.slice(-4)}`
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div>
+        <h1 className="text-2xl font-bold">图片生成</h1>
+        <p className="text-foreground-secondary">使用 AI 模型生成产品图片</p>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6">
+        {/* Form */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardContent className="pt-6 space-y-6">
+              {/* Model Selection */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  <span className="text-error">*</span> 模型选择
+                </label>
+                <Select
+                  value={form.model}
+                  onValueChange={(value) => setForm({ ...form, model: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {models.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>
+                        <div className="flex items-center gap-2">
+                          <span>{model.name}</span>
+                          {model.paid && (
+                            <span className="text-xs text-warning">付费功能</span>
+                          )}
+                          <span className="text-xs text-foreground-muted">
+                            {model.credits} 积分
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Prompt */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  <span className="text-error">*</span> 提示词
+                </label>
+                <p className="text-sm text-foreground-muted mb-2">
+                  描述您想要生成的图片内容，支持中英文
+                </p>
+                <Textarea
+                  placeholder="例如：A sleek smartphone case with minimalist design, white background, product photography style"
+                  value={form.prompt}
+                  onChange={(e) => setForm({ ...form, prompt: e.target.value })}
+                  rows={4}
+                />
+              </div>
+
+              {/* Generation Config */}
+              <div className="space-y-4">
+                <h4 className="font-medium">生成配置</h4>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Size */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      尺寸
+                    </label>
+                    <Select
+                      value={form.size}
+                      onValueChange={(value) => setForm({ ...form, size: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择尺寸" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {sizes.map((size) => (
+                          <SelectItem key={size.id} value={size.id}>
+                            {size.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Quantity */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      数量
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        className="p-2 rounded-lg hover:bg-surface-hover disabled:opacity-50"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            quantity: Math.max(1, form.quantity - 1),
+                          })
+                        }
+                        disabled={form.quantity <= 1}
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      <span className="w-8 text-center">{form.quantity}</span>
+                      <button
+                        className="p-2 rounded-lg hover:bg-surface-hover"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            quantity: Math.min(4, form.quantity + 1),
+                          })
+                        }
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-6">
+          {/* Credits Info */}
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-foreground-secondary">预计消耗</span>
+                <span className="font-semibold">{calculateCredits()} 积分</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-foreground-secondary">剩余积分</span>
+                <span className={`font-semibold ${creditsBalance < calculateCredits() ? 'text-error' : 'text-foreground'}`}>
+                  {creditsBalance} 积分
+                </span>
+              </div>
+              {error && (
+                <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <Button
+                className="w-full"
+                onClick={handleSubmit}
+                loading={loading}
+                disabled={!form.prompt || calculateCredits() > creditsBalance}
+              >
+                <Sparkles className="w-4 h-4 mr-2" />
+                {calculateCredits() > creditsBalance ? "积分不足" : "生成"}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Task List */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold">任务列表</h3>
+                <Button variant="ghost" size="sm" onClick={() => router.push("/dashboard")}>
+                  <Sparkles className="w-4 h-4" />
+                </Button>
+              </div>
+
+              {recentTasks.length === 0 ? (
+                <div className="text-center py-8">
+                  <ImageIcon className="w-10 h-10 text-foreground-muted mx-auto mb-3" />
+                  <p className="text-sm text-foreground-secondary">暂无任务记录</p>
+                  <p className="text-xs text-foreground-muted">
+                    创建您的第一个图片生成任务
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {recentTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="p-3 rounded-lg border border-border bg-surface hover:bg-surface-hover transition-colors cursor-pointer"
+                      onClick={() => router.push(`/tasks/${task.id}`)}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-foreground truncate">
+                          {getTaskLabel(task)}
+                        </span>
+                        <span className={`text-xs px-2 py-1 rounded ${
+                          task.status === 'completed' ? 'bg-success/20 text-success' :
+                          task.status === 'processing' ? 'bg-info/20 text-info' :
+                          task.status === 'failed' ? 'bg-error/20 text-error' :
+                          task.status === 'cancelled' ? 'bg-foreground-muted/20 text-foreground-muted' :
+                          'bg-warning/20 text-warning'
+                        }`}>
+                          {statusLabels[task.status]}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-foreground-muted">
+                        <span>{new Date(task.created_at).toLocaleDateString()}</span>
+                        <span>{task.credits_cost} 积分</span>
+                      </div>
+                      {task.status === "processing" && (
+                        <Progress value={task.progress} className="h-1 mt-2" />
+                      )}
+                      <div className="flex gap-2 mt-2">
+                        {task.status === "completed" && task.output_urls && task.output_urls.length > 0 && (
+                          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDownload(task.output_urls![0]) }}>
+                            <Download className="w-3 h-3" />
+                          </Button>
+                        )}
+                        {(task.status === "pending" || task.status === "queued" || task.status === "processing") && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-error hover:text-error"
+                            onClick={(e) => { e.stopPropagation(); handleCancelTask(task.id) }}
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,399 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
+import {
+  Sparkles,
+  Plus,
+  Film,
+  RectangleHorizontal,
+  RectangleVertical,
+  ChevronUp,
+  ChevronDown,
+  AlertCircle,
+} from "lucide-react"
+import {
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Textarea,
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "@/components/ui"
+import { tasksApi, creditsApi, Task, CreateTaskRequest } from "@/lib/api"
+import { useAuthStore } from "@/lib/store"
+
+const models = [
+  { id: "sora2_official", name: "Sora2 官标版", credits: "10~30积分", paid: true },
+  { id: "sora2_channel", name: "Sora2 渠道版", credits: "8~25积分", paid: false },
+  { id: "veo3_fast", name: "Veo3.1 Fast", credits: "5~20积分", paid: false },
+  { id: "veo3_frames", name: "Veo3 Frames", credits: "6~24积分", paid: false },
+]
+
+const durations = [
+  { id: "4", name: "4s 标清" },
+  { id: "8", name: "8s 标清" },
+  { id: "12", name: "12s 标清" },
+]
+
+// Credits cost mapping per model
+const CREDITS_COST: Record<string, Record<string, number>> = {
+  "sora2_official": { "4": 10, "8": 18, "12": 25 },
+  "sora2_channel": { "4": 8, "8": 15, "12": 20 },
+  "veo3_fast": { "4": 5, "8": 10, "12": 15 },
+  "veo3_frames": { "4": 6, "8": 12, "12": 18 },
+}
+
+export default function VideoGeneratePage() {
+  const router = useRouter()
+  const { token } = useAuthStore()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const [creditsBalance, setCreditsBalance] = useState<number>(20)
+  const [recentTasks, setRecentTasks] = useState<Task[]>([])
+
+  const [form, setForm] = useState({
+    model: "sora2_channel",
+    imageUrl: "",
+    prompt: "",
+    aspectRatio: "9:16",
+    duration: "12",
+    quantity: 1,
+  })
+
+  // Load credits balance on mount
+  useEffect(() => {
+    const loadCredits = async () => {
+      try {
+        const credits = await creditsApi.getCredits()
+        setCreditsBalance(credits.balance)
+      } catch (err) {
+        console.error("Failed to load credits:", err)
+      }
+    }
+    loadCredits()
+  }, [])
+
+  // Load recent tasks
+  useEffect(() => {
+    const loadTasks = async () => {
+      try {
+        const response = await tasksApi.getTasks({ limit: 5 })
+        setRecentTasks(response.data)
+      } catch (err) {
+        console.error("Failed to load tasks:", err)
+      }
+    }
+    loadTasks()
+  }, [])
+
+  const calculateCredits = () => {
+    const modelCost = CREDITS_COST[form.model]?.[form.duration] || 10
+    return modelCost * form.quantity
+  }
+
+  const handleSubmit = async () => {
+    setError("")
+
+    // Validation
+    if (!form.prompt) {
+      setError("请输入提示词")
+      return
+    }
+
+    const creditsNeeded = calculateCredits()
+    if (creditsNeeded > creditsBalance) {
+      setError("积分不足，请充值后再试")
+      return
+    }
+
+    setLoading(true)
+    try {
+      // Create task via API
+      const taskData: CreateTaskRequest = {
+        task_type: "video_model",
+        model: form.model as any,
+        input_params: {
+          prompt: form.prompt,
+          product_image_url: form.imageUrl || undefined,
+          aspect_ratio: form.aspectRatio,
+          duration: parseInt(form.duration),
+          quantity: form.quantity,
+        },
+      }
+
+      const task = await tasksApi.createTask(taskData)
+      console.log("Task created:", task)
+
+      // Reload credits balance
+      const credits = await creditsApi.getCredits()
+      setCreditsBalance(credits.balance)
+
+      // Redirect to dashboard
+      router.push("/dashboard")
+    } catch (err: any) {
+      console.error("Failed to create task:", err)
+      setError(err.message || "创建任务失败，请稍后重试")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div>
+        <h1 className="text-2xl font-bold">视频生成</h1>
+        <p className="text-foreground-secondary">使用AI模型生成视频内容</p>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6">
+        {/* Form */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardContent className="pt-6 space-y-6">
+              {/* Model Selection */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  <span className="text-error">*</span> 模型选择
+                </label>
+                <Select
+                  value={form.model}
+                  onValueChange={(value) => setForm({ ...form, model: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择模型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {models.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>
+                        <div className="flex items-center gap-2">
+                          <span>{model.name}</span>
+                          {model.paid && (
+                            <span className="text-xs text-warning">付费功能</span>
+                          )}
+                          <span className="text-xs text-foreground-muted">
+                            {model.credits}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Image Upload */}
+              <div>
+                <label className="block text-sm font-medium mb-2">图片</label>
+                <p className="text-sm text-foreground-muted mb-2">
+                  可选择上传1张图片，禁止上传包含真人、版权侵权或其他违规内容的图片
+                </p>
+                <Button variant="outline" className="w-full h-24">
+                  <Plus className="w-5 h-5 mr-2" />
+                  选择
+                </Button>
+              </div>
+
+              {/* Prompt */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  <span className="text-error">*</span> 提示词
+                </label>
+                <p className="text-sm text-foreground-muted mb-2">
+                  禁止暴力、色情、版权侵权或涉及名人信息
+                </p>
+                <Textarea
+                  placeholder="请输入视频生成提示词"
+                  value={form.prompt}
+                  onChange={(e) => setForm({ ...form, prompt: e.target.value })}
+                  rows={4}
+                />
+              </div>
+
+              {/* Generation Config */}
+              <div className="space-y-4">
+                <h4 className="font-medium">生成配置</h4>
+
+                <div className="grid grid-cols-3 gap-4">
+                  {/* Aspect Ratio */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      尺寸
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        className={`flex-1 p-3 rounded-lg border ${
+                          form.aspectRatio === "16:9"
+                            ? "border-primary-500 bg-primary-500/10"
+                            : "border-border hover:border-border-hover"
+                        } transition-colors`}
+                        onClick={() => setForm({ ...form, aspectRatio: "16:9" })}
+                      >
+                        <RectangleHorizontal className="w-5 h-5 mx-auto mb-1" />
+                        <span className="text-xs">横屏</span>
+                      </button>
+                      <button
+                        className={`flex-1 p-3 rounded-lg border ${
+                          form.aspectRatio === "9:16"
+                            ? "border-primary-500 bg-primary-500/10"
+                            : "border-border hover:border-border-hover"
+                        } transition-colors`}
+                        onClick={() => setForm({ ...form, aspectRatio: "9:16" })}
+                      >
+                        <RectangleVertical className="w-5 h-5 mx-auto mb-1" />
+                        <span className="text-xs">竖屏</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Duration */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      时长/清晰度
+                    </label>
+                    <div className="flex flex-col gap-1">
+                      {durations.map((d) => (
+                        <button
+                          key={d.id}
+                          className={`px-3 py-2 rounded-lg text-sm ${
+                            form.duration === d.id
+                              ? "bg-primary-500/10 text-primary-400"
+                              : "hover:bg-surface-hover"
+                          } transition-colors`}
+                          onClick={() => setForm({ ...form, duration: d.id })}
+                        >
+                          {d.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quantity */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      数量
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        className="p-2 rounded-lg hover:bg-surface-hover disabled:opacity-50"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            quantity: Math.max(1, form.quantity - 1),
+                          })
+                        }
+                        disabled={form.quantity <= 1}
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      <span className="w-8 text-center">{form.quantity}</span>
+                      <button
+                        className="p-2 rounded-lg hover:bg-surface-hover"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            quantity: Math.min(10, form.quantity + 1),
+                          })
+                        }
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-6">
+          {/* Credits Info */}
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-foreground-secondary">预计消耗</span>
+                <span className="font-semibold">{calculateCredits()} 积分</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-foreground-secondary">剩余积分</span>
+                <span className={`font-semibold ${creditsBalance < calculateCredits() ? 'text-error' : 'text-foreground'}`}>
+                  {creditsBalance} 积分
+                </span>
+              </div>
+              {error && (
+                <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <Button
+                className="w-full"
+                onClick={handleSubmit}
+                loading={loading}
+                disabled={!form.prompt || calculateCredits() > creditsBalance}
+              >
+                <Sparkles className="w-4 h-4 mr-2" />
+                {calculateCredits() > creditsBalance ? "积分不足" : "生成"}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Task List */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold">任务列表</h3>
+                <Button variant="ghost" size="sm" onClick={() => router.push("/dashboard")}>
+                  <Sparkles className="w-4 h-4" />
+                </Button>
+              </div>
+
+              {recentTasks.length === 0 ? (
+                <div className="text-center py-8">
+                  <Film className="w-10 h-10 text-foreground-muted mx-auto mb-3" />
+                  <p className="text-sm text-foreground-secondary">暂无任务记录</p>
+                  <p className="text-xs text-foreground-muted">
+                    创建您的第一个视频生成任务
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {recentTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="p-3 rounded-lg border border-border bg-surface hover:bg-surface-hover transition-colors cursor-pointer"
+                      onClick={() => router.push(`/tasks/${task.id}`)}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {task.task_type === 'video_model' ? '视频生成' : task.task_type}
+                        </span>
+                        <span className={`text-xs px-2 py-1 rounded ${
+                          task.status === 'completed' ? 'bg-green-500/20 text-green-400' :
+                          task.status === 'processing' ? 'bg-blue-500/20 text-blue-400' :
+                          task.status === 'failed' ? 'bg-error/20 text-error' :
+                          'bg-foreground-muted/20 text-foreground-muted'
+                        }`}>
+                          {task.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-foreground-muted">
+                        <span>{new Date(task.created_at).toLocaleDateString()}</span>
+                        <span>{task.credits_cost} 积分</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}

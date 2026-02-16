@@ -1,0 +1,259 @@
+{
+  "version": "1.0.0",
+  "project": "TKCreator - TikTok 视频生成平台",
+  "features": [
+    {
+      "id": "F-001",
+      "category": "infrastructure",
+      "description": "创建 AI 自治开发系统基础设施",
+      "steps": [
+        "创建 CLAUDE.md 开发宪法",
+        "创建 ARCHITECTURE.md 架构文档",
+        "创建 init.sh 启动脚本",
+        "创建 progress.txt 进度日志"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    },
+    {
+      "id": "F-002",
+      "category": "frontend",
+      "description": "前端 API 客户端集成 - 连接后端 API",
+      "steps": [
+        "实现 auth.ts API 客户端 (登录/注册/验证码)",
+        "实现 tasks.ts API 客户端 (任务创建/查询)",
+        "实现 credits.ts API 客户端 (积分查询)",
+        "更新 store.ts 连接真实 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    },
+    {
+      "id": "F-003",
+      "category": "frontend",
+      "description": "登录/注册页面功能完善",
+      "steps": [
+        "连接登录 API",
+        "连接注册 API",
+        "实现验证码发送",
+        "添加错误处理",
+        "测试登录流程"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    },
+    {
+      "id": "F-004",
+      "category": "frontend",
+      "description": "视频生成页面功能完善",
+      "steps": [
+        "实现图片上传组件",
+        "连接任务创建 API",
+        "实现积分检查",
+        "添加表单验证",
+        "测试视频生成流程"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    },
+    {
+      "id": "F-005",
+      "category": "frontend",
+      "description": "Dashboard 任务列表功能",
+      "steps": [
+        "连接任务列表 API",
+        "实现任务状态轮询",
+        "实现任务结果下载",
+        "添加任务取消功能",
+        "测试任务管理"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    },
+    {
+      "id": "F-006",
+      "category": "frontend",
+      "description": "图片生成页面",
+      "steps": [
+        "创建 /generate/image 页面",
+        "实现图片上传组件 (最多 9 张)",
+        "实现提示词输入",
+        "连接图片生成 API",
+        "实现分辨率选择"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-007",
+      "category": "frontend",
+      "description": "一键成片页面",
+      "steps": [
+        "创建 /generate/one-click 页面",
+        "实现模板选择界面",
+        "实现产品信息表单",
+        "实现数字人选择",
+        "连接一键成片 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-008",
+      "category": "frontend",
+      "description": "爆款复刻页面",
+      "steps": [
+        "创建 /generate/viral-clone 页面",
+        "实现参考视频上传",
+        "实现产品图片上传",
+        "实现生成配置表单",
+        "连接爆款复刻 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-009",
+      "category": "frontend",
+      "description": "个人中心页面",
+      "steps": [
+        "创建 /profile 页面布局",
+        "实现积分显示组件",
+        "创建积分流水页面",
+        "创建购买记录页面",
+        "连接用户 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-010",
+      "category": "frontend",
+      "description": "定价页面",
+      "steps": [
+        "创建 /pricing 页面",
+        "实现定价卡片组件",
+        "添加套餐对比功能",
+        "实现购买按钮",
+        "测试页面渲染"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-011",
+      "category": "frontend",
+      "description": "数字人管理页面",
+      "steps": [
+        "创建 /digital-humans 页面",
+        "实现数字人列表",
+        "实现数字人创建表单",
+        "实现数字人删除功能",
+        "连接数字人 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P2"
+    },
+    {
+      "id": "F-012",
+      "category": "frontend",
+      "description": "TikTok 发布页面",
+      "steps": [
+        "创建 /publish/tiktok 页面",
+        "实现账号授权功能",
+        "实现视频选择组件",
+        "实现发布配置表单",
+        "连接 TikTok 发布 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P2"
+    },
+    {
+      "id": "F-013",
+      "category": "frontend",
+      "description": "素材库页面",
+      "steps": [
+        "创建 /assets 页面",
+        "实现素材上传功能",
+        "实现素材网格展示",
+        "实现素材删除功能",
+        "连接素材 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P2"
+    },
+    {
+      "id": "F-014",
+      "category": "frontend",
+      "description": "优秀案例页面",
+      "steps": [
+        "创建 /cases 页面",
+        "实现案例瀑布流展示",
+        "实现分类筛选功能",
+        "实现案例预览功能",
+        "测试页面渲染"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P2"
+    },
+    {
+      "id": "F-015",
+      "category": "backend",
+      "description": "后端 API 完善 - 素材管理",
+      "steps": [
+        "实现素材上传接口",
+        "实现素材列表查询",
+        "实现素材删除接口",
+        "集成 Supabase Storage",
+        "测试素材 API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P1"
+    },
+    {
+      "id": "F-016",
+      "category": "backend",
+      "description": "后端 API 完善 - TikTok 集成",
+      "steps": [
+        "实现 TikTok OAuth 授权",
+        "实现账号管理接口",
+        "实现发布任务创建",
+        "实现发布状态查询",
+        "测试 TikTok API"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P2"
+    },
+    {
+      "id": "F-017",
+      "category": "testing",
+      "description": "端到端测试验证",
+      "steps": [
+        "测试用户注册/登录流程",
+        "测试视频生成完整流程",
+        "测试任务状态轮询",
+        "测试积分扣减",
+        "截图验证所有页面"
+      ],
+      "status": "completed",
+      "passes": true,
+      "priority": "P0"
+    }
+  ]
+}

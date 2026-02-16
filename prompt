@@ -1,0 +1,304 @@
+现在需要你全面学习当前的项目（是要做一个TikTok视频生成网站，对标参考网站的所有界面都在文件夹screenshots里，你要倒推出界面的功能、背后后端python的逻辑、      
+  数据库的结构），同时完整看完当前项目看目前进行到哪里了。然后根据这个说明来制定设计一个AI自动开发系统，需要你全自动从头到尾完整把网站的所有功能都开发完（注意原先根目录名字叫pony，我改成了tiktok；然后把网站项目名从 openclaw 改成 TKCreator）：     
+  这是一个完全基于前沿工程实践（Claude Code 官方建议、GLM-5.0 实验数据及开源社区最佳实践）构建的**AI 自治开发系统 2.0（AI Autonomous Development System        
+  2.0）**。                                                                                                                                                    
+                                                                                                                                                               
+  本方案将“大模型对话”转变为“无人值守的流水线工厂”。其核心理念是将原本依赖人类不断提示（Prompting）的开发过程，重构为一套**“基于状态文件（State-Based）的      
+  无限循环调度系统”**。                                                                                                                                    
+                                                                                                                                                           
+  这套系统解决了长任务开发中的核心痛点：**上下文遗忘（Context Amnesia）**。正如人类工程师轮班工作一样，每个 AI Agent                                       
+  都是一个新的“轮班工人”，它必须通过阅读上一个工人的“交接日志”和“项目状态”来继续工作，而无需记忆之前的对话历史。                                           
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  # AI 自治开发系统 2.0：构建指南                                                                                                                          
+                                                                                                                                                           
+  ## 第一部分：核心架构哲学                                                                                                                                
+                                                                                                                                                           
+  *(图注：该架构图展示了“初始化代理”与“编码代理”的分离，以及通过状态文件（Feature List, Progress Log）连接不同上下文窗口的循环机制。)*                     
+                                                                                                                                                           
+  本系统不仅仅是一个脚本，而是一个**环境束具（Harness）**。它强制 AI 遵循“读取-执行-验证-记录”的严格循环。                                                 
+                                                                                                                                                           
+  ### 1. 轮班工人模型 (The Shift Worker Model)                                                                                                             
+                                                                                                                                                           
+  长任务的最大障碍是上下文窗口限制。试图在一个 Session 中完成所有工作会导致模型“幻觉”或代码质量下降。本系统的解决方案是将开发拆分为两个独立的角色：        
+                                                                                                                                                           
+  1. **初始化代理 (Initializer Agent)**：负责“开荒”。它不写业务代码，只负责搭建地基：生成 `init.sh`、创建文件结构、规划详细的功能列表（Feature List）。    
+  2. **编码代理 (Coding Agent)**：负责“搬砖”。它是无限循环中的执行者。每个 Agent                                                                           
+  启动时都是一张白纸，它必须通过读取文件来“下载”当前的项目状态，完成一个小任务后，留下清晰的工件（Artifacts）并退出，为下一个 Agent 腾出空间。             
+                                                                                                                                                           
+  ### 2. 状态即真理 (State is Truth)                                                                                                                       
+                                                                                                                                                           
+  不要依赖对话历史作为记忆。系统的记忆必须外挂在文件系统中：                                                                                               
+                                                                                                                                                           
+  * **未来做什么**：由 `feature_list.json` 定义。                                                                                                          
+  * **过去做了什么**：由 `progress.txt` 和 `git log` 定义。                                                                                                
+  * **怎么做**：由 `CLAUDE.md`（系统宪法）和 `ARCHITECTURE.md`（架构设计）定义。                                                                           
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  ## 第二部分：基础设施搭建 (Infrastructure Setup)                                                                                                         
+                                                                                                                                                           
+  在项目根目录下，我们需要预置以下核心文件。这些文件构成了 AI 的“外骨骼”。                                                                                 
+                                                                                                                                                           
+  ### 1. `feature_list.json`：原子化任务清单                                                                                                               
+                                                                                                                                                           
+  这是 AI 的工单系统。与普通的 To-Do List 不同，它必须是 JSON 格式，因为模型对 JSON 的破坏性比 Markdown 小得多。                                           
+                                                                                                                                                           
+  ```json                                                                                                                                                  
+  {                                                                                                                                                        
+    "features": [                                                                                                                                          
+      {                                                                                                                                                    
+        "id": "F-001",                                                                                                                                     
+        "category": "infrastructure",                                                                                                                      
+        "description": "Initialize Next.js project with Tailwind CSS",                                                                                     
+        "steps": [                                                                                                                                         
+          "Run create-next-app",                                                                                                                           
+          "Configure tailwind.config.js",                                                                                                                  
+          "Verify dev server starts"                                                                                                                       
+        ],                                                                                                                                                 
+        "status": "pending",                                                                                                                               
+        "passes": false                                                                                                                                    
+      },                                                                                                                                                   
+      {                                                                                                                                                    
+        "id": "F-002",                                                                                                                                     
+        "category": "frontend",                                                                                                                            
+        "description": "Implement responsive navigation bar",                                                                                              
+        "steps": [                                                                                                                                         
+          "Create Navbar component",                                                                                                                       
+          "Add mobile menu toggle",                                                                                                                        
+          "Verify layout on mobile viewport"                                                                                                               
+        ],                                                                                                                                                 
+        "status": "pending",                                                                                                                               
+        "passes": false                                                                                                                                    
+      }                                                                                                                                                    
+    ]                                                                                                                                                      
+  }                                                                                                                                                        
+                                                                                                                                                           
+  ```                                                                                                                                                      
+                                                                                                                                                           
+  **关键点**：`passes` 字段默认为 `false`。只有当端到端测试（End-to-End Test）通过后，AI 才有权限将其改为 `true`。                                         
+                                                                                                                                                           
+  ### 2. `CLAUDE.md`：AI 行为宪法                                                                                                                          
+                                                                                                                                                           
+  这是每个新启动的 Agent 必读的“员工手册”。它定义了不可逾越的规则。                                                                                        
+                                                                                                                                                           
+  ```markdown                                                                                                                                              
+  # AI Developer Protocol                                                                                                                                  
+                                                                                                                                                           
+  ## 核心原则                                                                                                                                              
+  你是一个在 CI/CD 循环中工作的自主工程师。你的目标是读取 `feature_list.json`，选择一个任务，完成它，并通过测试。                                          
+                                                                                                                                                           
+  ## 工作流 (The Loop)                                                                                                                                     
+  每次启动时，必须严格按顺序执行：                                                                                                                         
+  1. **环境自检**：运行 `pwd` 确认目录，运行 `source init.sh` 启动开发环境。                                                                               
+  2. **状态同步**：读取 `feature_list.json` 和 `progress.txt`，以及 `git log --oneline -10`。                                                              
+  3. **任务选择**：选择优先级最高且 `status: pending` 的任务。不要试图一次性完成多个任务。                                                                 
+  4. **增量开发**：编写代码。                                                                                                                              
+  5. **严格验证**：                                                                                                                                        
+     - 必须使用浏览器工具（MCP）截图验证 UI。                                                                                                              
+     - 必须通过 `npm test` 或自定义脚本验证逻辑。                                                                                                          
+     - **禁止**仅凭“我觉得写对了”就提交代码。                                                                                                              
+  6. **状态更新**：                                                                                                                                        
+     - 修改 `feature_list.json` 对应的状态。                                                                                                               
+     - 在 `progress.txt` 追加日志。                                                                                                                        
+     - Git Commit：`git commit -m "feat: [ID] description"`。                                                                                              
+                                                                                                                                                           
+  ## 禁忌                                                                                                                                                  
+  - 禁止修改 `CLAUDE.md` 或 `ARCHITECTURE.md`。                                                                                                            
+  - 遇到环境报错（如缺少 API Key），必须停止并向用户（stdout）请求，不要自行 mock 数据欺骗测试。                                                           
+                                                                                                                                                           
+  ```                                                                                                                                                      
+                                                                                                                                                           
+  ### 3. `init.sh`：一键启动脚本                                                                                                                           
+                                                                                                                                                           
+  为了防止 Agent 在每次启动时都要重新摸索如何运行项目，必须有一个标准化的启动脚本。                                                                        
+                                                                                                                                                           
+  ```bash                                                                                                                                                  
+  #!/bin/bash                                                                                                                                              
+  # init.sh - 快速恢复开发上下文                                                                                                                           
+  echo "Initializing environment..."                                                                                                                       
+  npm install                                                                                                                                              
+  # 启动后台开发服务器（如果未运行）                                                                                                                       
+  if ! pgrep -f "next dev" > /dev/null; then                                                                                                               
+      nohup npm run dev > /dev/null 2>&1 &                                                                                                                 
+      echo "Dev server started on :3000"                                                                                                                   
+  fi                                                                                                                                                       
+  # 等待端口就绪                                                                                                                                           
+  while ! nc -z localhost 3000; do                                                                                                                         
+    sleep 1                                                                                                                                                
+  done                                                                                                                                                     
+  echo "Environment ready."                                                                                                                                
+                                                                                                                                                           
+  ```                                                                                                                                                      
+                                                                                                                                                           
+  ### 4. `progress.txt`：跨 Session 记忆                                                                                                                   
+                                                                                                                                                           
+  一个简单的文本文件，用于记录高层级的决策和进度，弥补 Git Log 过于琐碎的问题。                                                                            
+  *格式示例：*                                                                                                                                             
+  `[2026-02-13 10:00] Completed F-001. Infrastructure set up. Dev server running.`                                                                         
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  ## 第三部分：自动化引擎 (The Automation Engine)                                                                                                          
+                                                                                                                                                           
+  这是让系统“无限运行”的动力源。我们需要编写一个宿主脚本（Python 或 Bash），它像一个严厉的监工，不断地唤醒 AI，并在 AI 犯错时进行干预。                    
+                                                                                                                                                           
+  ### `run_autonomy.py` (推荐用 Python 以获得更好的控制力)                                                                                                 
+                                                                                                                                                           
+  ```python                                                                                                                                                
+  import subprocess                                                                                                                                        
+  import time                                                                                                                                              
+  import json                                                                                                                                              
+  import os                                                                                                                                                
+                                                                                                                                                           
+  # 配置                                                                                                                                                   
+  MAX_LOOPS = 50                                                                                                                                           
+  TIMEOUT_SECONDS = 600  # 每个任务限制 10 分钟，防止死循环                                                                                                
+  CLAUDE_CLI = "claude"  # Claude Code 命令行工具                                                                                                          
+                                                                                                                                                           
+  def get_next_task():                                                                                                                                     
+      """读取 feature_list.json 获取下一个任务"""                                                                                                          
+      with open("feature_list.json", "r") as f:                                                                                                            
+          data = json.load(f)                                                                                                                              
+          for task in data["features"]:                                                                                                                    
+              if task["status"] == "pending":                                                                                                              
+                  return task                                                                                                                              
+      return None                                                                                                                                          
+                                                                                                                                                           
+  def run_agent_cycle(task):                                                                                                                               
+      """执行一次完整的 AI 开发循环"""                                                                                                                     
+      print(f"🚀 Starting cycle for task: {task['description']}")                                                                                          
+                                                                                                                                                           
+      # 构造 Prompt：直接指向宪法和当前任务                                                                                                                
+      prompt = (                                                                                                                                           
+          f"根据 CLAUDE.md 的指引，请完成任务 ID {task['id']}：{task['description']}。"                                                                    
+          "请务必在完成代码后进行浏览器截图测试。"                                                                                                         
+          "完成后请提交 Git Commit。"                                                                                                                      
+      )                                                                                                                                                    
+                                                                                                                                                           
+      # 调用 Claude Code CLI                                                                                                                               
+      # --dangerously-skip-permissions 是关键，允许全自动文件读写                                                                                          
+      cmd = [                                                                                                                                              
+          CLAUDE_CLI,                                                                                                                                      
+          prompt,                                                                                                                                          
+          "--dangerously-skip-permissions",                                                                                                                
+          "--print-output"                                                                                                                                 
+      ]                                                                                                                                                    
+                                                                                                                                                           
+      try:                                                                                                                                                 
+          # 使用 subprocess 运行，设置超时熔断机制                                                                                                         
+          result = subprocess.run(cmd, timeout=TIMEOUT_SECONDS, text=True, capture_output=True)                                                            
+                                                                                                                                                           
+          # 记录 AI 的输出日志                                                                                                                             
+          with open(f"logs/cycle_{task['id']}.log", "w") as log:                                                                                           
+              log.write(result.stdout)                                                                                                                     
+                                                                                                                                                           
+          if result.returncode != 0:                                                                                                                       
+              print(f"❌ Cycle failed for {task['id']}")                                                                                                   
+              return False                                                                                                                                 
+                                                                                                                                                           
+          return True                                                                                                                                      
+      except subprocess.TimeoutExpired:                                                                                                                    
+          print(f"⏰ Timeout! Agent stuck on {task['id']}")                                                                                                
+          return False                                                                                                                                     
+                                                                                                                                                           
+  def main():                                                                                                                                              
+      for i in range(MAX_LOOPS):                                                                                                                           
+          print(f"\n--- Loop {i+1}/{MAX_LOOPS} ---")                                                                                                       
+                                                                                                                                                           
+          # 1. 检查是否有任务                                                                                                                              
+          task = get_next_task()                                                                                                                           
+          if not task:                                                                                                                                     
+              print("🎉 All tasks completed!")                                                                                                             
+              break                                                                                                                                        
+                                                                                                                                                           
+          # 2. 执行循环                                                                                                                                    
+          success = run_agent_cycle(task)                                                                                                                  
+                                                                                                                                                           
+          # 3. 错误处理与回滚 (Self-Healing)                                                                                                               
+          if not success:                                                                                                                                  
+              print("⚠️  Task failed. Rolling back Git state...")                                                                                           
+              subprocess.run(["git", "reset", "--hard", "HEAD"])                                                                                           
+              # 可选：在这里插入一个能够分析错误日志的 Critic Agent 进行诊断                                                                               
+                                                                                                                                                           
+          # 4. 休息 (防止 API Rate Limit)                                                                                                                  
+          time.sleep(5)                                                                                                                                    
+                                                                                                                                                           
+  if __name__ == "__main__":                                                                                                                               
+      main()                                                                                                                                               
+                                                                                                                                                           
+  ```                                                                                                                                                      
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  ## 第四部分：工具链与视觉测试 (Toolchain & Visual Testing)                                                                                               
+                                                                                                                                                           
+  *(图注：展示 Model Context Protocol 如何连接 Claude 模型与 Headless Chrome 浏览器，实现截图和 DOM 操作。)*                                               
+                                                                                                                                                           
+  为了让 AI 真正“看见”它开发的应用，必须集成 **MCP (Model Context Protocol)**。这是视频中展示的核心能力。                                                  
+                                                                                                                                                           
+  ### 1. 集成 Puppeteer MCP                                                                                                                                
+                                                                                                                                                           
+  不要让 AI 盲写代码。它需要像人类一样打开 `localhost:3000` 检查结果。                                                                                     
+                                                                                                                                                           
+  * 安装 `@modelcontextprotocol/server-puppeteer`。                                                                                                        
+  * 配置 Claude Code 的 `config.json` 以启用此 Server。                                                                                                    
+                                                                                                                                                           
+  ### 2. 视觉验证策略 (The "Look and Verify" Strategy)                                                                                                     
+                                                                                                                                                           
+  在 `CLAUDE.md` 中强制要求 AI 执行以下操作：                                                                                                              
+                                                                                                                                                           
+  1. **截图 (Screenshot)**：每完成一个 UI 组件，必须调用 `puppeteer_screenshot`。                                                                          
+  2. **视觉比对**：模型具有视觉能力，要求它自我评估：“截图中的导航栏是否在顶部？颜色是否正确？”                                                            
+  3. **DOM 注入测试**：如果涉及鉴权（Auth），AI 无法通过登录页时，允许它使用 `browser_evaluate` 命令直接在浏览器控制台执行 JS 代码（例如                   
+  `fetch('/api/login'...)`），绕过前端 UI 直接测试后端逻辑。                                                                                               
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  ## 第五部分：避坑与高阶技巧 (Best Practices & Pitfalls)                                                                                                  
+                                                                                                                                                           
+  ### 1. 上下文腐烂 (Context Rot)                                                                                                                          
+                                                                                                                                                           
+  * **问题**：随着对话进行，上下文越来越长，模型变笨且费用飙升。                                                                                           
+  * **解法**：**激进的重置**。我们的 `run_autonomy.py` 脚本每次循环都是一次全新的 CLI 调用。这意味着每次任务开始，上下文都是清空的。AI                     
+  只能依靠文件（State）来了解世界。这迫使它保持“无状态（Stateless）”，从而始终保持最高的智商。                                                             
+                                                                                                                                                           
+  ### 2. "One-Shot" 陷阱                                                                                                                                   
+                                                                                                                                                           
+  * **问题**：AI 倾向于一次性写完所有代码，导致大量 Bug。                                                                                                  
+  * **解法**：在 `feature_list.json` 中，将任务拆解得极细。例如，不要写“完成用户中心”，要拆分为“创建用户数据表”、“写用户注册                               
+  API”、“写登录页面布局”、“写登录逻辑”。任务越小，成功率越高。                                                                                             
+                                                                                                                                                           
+  ### 3. 环境一致性                                                                                                                                        
+                                                                                                                                                           
+  * **问题**：AI 可能会意外删掉配置文件或依赖。                                                                                                            
+  * **解法**：使用 `init.sh`。每次循环开始时，脚本都会自动检查环境（端口是否占用、依赖是否安装）。这保证了 AI 总是在一个“干净且就绪”的环境中工作。         
+                                                                                                                                                           
+  ### 4. 架构漂移 (Architectural Drift)                                                                                                                    
+                                                                                                                                                           
+  * **问题**：长期运行时，AI 可能会偏离最初的设计模式。                                                                                                    
+  * **解法**：引入 `ARCHITECTURE.md` 文件，详细描述目录结构约定、命名规范和技术栈选择。在 System Prompt 中要求 AI 修改代码前必须查阅此文件。               
+                                                                                                                                                           
+  ### 5. 成本熔断                                                                                                                                          
+                                                                                                                                                           
+  * **问题**：如果代码陷入死循环，可能会消耗数千美元的 API 费用。                                                                                          
+  * **解法**：                                                                                                                                             
+  1. 在 Python 脚本中设置 `MAX_LOOPS`。                                                                                                                    
+  2. 集成 API Usage 监控，当单次 Session Token 消耗超过阈值（如 $5）时强制终止。                                                                           
+                                                                                                                                                           
+                                                                                                                                                           
+                                                                                                                                                           
+  ---                                                                                                                                                      
+                                                                                                                                                           
+  ## 总结：从 Co-pilot 到 Auto-pilot                                                                                                                       
+                                                                                                                                                           
+  这就构成了一个完整的 **AI 自治开发系统 2.0**。                                                                                                           
+                                                                                                                                                           
+  它的核心不再是“提示词工程”，而是**“流程编排工程”**。                                                                                                     
+                                                                                                                                                           
+  1. **Initializer Agent** 负责规划路径（Feature List）。                                                                                                  
+  2. **Coding Agent** 负责在无限循环中执行每一步。                                                                                                         
+  3. **Harness (脚本)** 负责上下文清理、错误回滚和环境重置。                                                                                               
+                                                                                                                                                           
+  通过这种架构，即使是当前的模型（如 GLM-5.0 或 Claude 3.5 Sonnet），也能突破上下文窗口的限制，像一支接力跑的工程团队一样，构建出复杂、健壮的软件系统。

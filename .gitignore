@@ -1,0 +1,111 @@
+# TKCreator .gitignore
+
+TKCreator-api/env
+TKCreator-web/node_modules
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+yarn-error.log
+venv
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+*.log
+
+# Test coverage
+coverage/
+.nyc_output/
+htmlcov/
+.tox/
+
+# Playwright
+.playwright/
+test-results/
+playwright-report/
+blob-report/
+.playwright-mcp/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary files
+tmp/
+temp/
+.cache/
+
+# Screenshots and test artifacts
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# Test files
+test_frontend.py
+test_frontend_pages.py
+e2e_tests.py
+
+# Development
+*.orig
+*.bak
+
+# Lane CI
+.lane/
+
+# Claude
+.claude/
+
+# PDFs (large binary files)
+*.pdf
+
+# Local development files
+init.sh.local
+*.local
+
+# Backup files
+*~
+*.backup

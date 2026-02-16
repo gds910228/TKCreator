@@ -1,0 +1,17 @@
+.git/
+.next/
+node_modules/
+dist/
+build/
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.svg
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+.DS_Store
+.playwright-mcp/
+TKCreator-web/.next/
+TKCreator-api/__pycache__/
