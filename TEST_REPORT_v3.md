@@ -126,8 +126,29 @@ python -c "from app.services.task_service import create_task; print('Import test
 - `loguru`: 日志库 (已有)
 
 ### 外部 API
-- Sora2 API (视频生成)
-- Nano Banana Pro API (图片生成)
+
+#### Sora2 视频生成 API
+- **端点**: `POST https://api.tu-zi.com/v1/videos`
+- **查询**: `GET https://api.tu-zi.com/v1/videos/{video_id}`
+- **参数**:
+  - `model`: "sora-2" 或 "sora-2-pro"
+  - `prompt`: 视频生成提示词
+  - `seconds`: "4", "8", "12", "25" (视频时长)
+  - `size`: "1280x720" (横屏), "720x1280" (竖屏)
+  - `input_reference`: 参考图片 (可选，multipart/form-data)
+- **响应**: `{ id, status, progress, video_url, created_at }`
+- **API 文档**: https://tuzi-api.apifox.cn/359269497e0
+
+#### Nano Banana 图片生成 API
+- **端点**: `POST https://api.tu-zi.com/v1/videos`
+- **查询**: `GET https://api.tu-zi.com/v1/videos/{id}`
+- **参数**:
+  - `model`: "gemini-3-pro-image-preview-2k-async"
+  - `prompt`: 图片生成提示词
+  - `size`: "1:1", "16:9", "9:16", "3:2", "2:3" 等
+  - `input_reference`: 参考图片数组 (可选，multipart/form-data)
+- **响应**: `{ id, status, progress, video_url, created_at }`
+- **API 文档**: https://tuzi-api.apifox.cn/412175236e0
 
 ### 存储方案
 - LocalFileStorage: 本地文件系统
