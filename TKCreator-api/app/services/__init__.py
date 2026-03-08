@@ -19,13 +19,7 @@ from app.services.credit_service import (
     add_credits,
     deduct_credits,
 )
-from app.services.task_service import (
-    create_task,
-    get_task,
-    get_user_tasks,
-    update_task_status,
-    cancel_task,
-)
+from app.services.task_service import task_service
 from app.services.asset_service import (
     generate_upload_url,
     upload_file,
@@ -59,11 +53,7 @@ __all__ = [
     "add_credits",
     "deduct_credits",
     # Tasks
-    "create_task",
-    "get_task",
-    "get_user_tasks",
-    "update_task_status",
-    "cancel_task",
+    "task_service",
     # Assets
     "generate_upload_url",
     "upload_file",

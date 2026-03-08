@@ -6,21 +6,37 @@ from datetime import datetime
 import asyncio
 import random
 import string
+import uuid
 
 from supabase import create_client, Client
+from concurrent.futures import ThreadPoolExecutor
 
 from app.config import settings
 from app.core.security import get_password_hash, verify_password
 
 
-# Initialize Supabase client
-supabase: Client = create_client(
-    settings.SUPABASE_URL,
-    settings.SUPABASE_SERVICE_KEY
-)
+# Initialize Supabase client (only if not in mock mode)
+supabase: Optional[Client] = None
+if not settings.MOCK_MODE:
+    try:
+        supabase = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SERVICE_KEY
+        )
+        print(f"[INFO] Supabase client initialized: {settings.SUPABASE_URL}")
+    except Exception as e:
+        print(f"[WARNING] Failed to initialize Supabase client: {e}")
+        print(f"[INFO] Running in MOCK_MODE (in-memory storage)")
+
+# Thread pool for blocking Supabase calls
+_executor = ThreadPoolExecutor(max_workers=10)
 
 # In-memory storage for verification codes (use Redis in production)
 _verification_codes: dict = {}
+
+# In-memory storage for mock mode
+_mock_users: dict = {}
+_mock_user_profiles: dict = {}
 
 
 async def send_sms_code(phone: str) -> bool:
@@ -79,15 +95,36 @@ async def create_user(phone: str, password: str) -> dict:
     if existing:
         raise ValueError(f"User with phone {phone} already exists")
 
+    # Mock mode: Use in-memory storage WITHOUT password hashing
+    if settings.MOCK_MODE or supabase is None:
+        user_id = str(uuid.uuid4())
+        user_data = {
+            "id": user_id,
+            "phone": phone,
+            # Store password directly in mock mode (no hashing)
+            "password": password,
+            "plan_type": "free",
+            "is_verified": True,
+            "created_at": datetime.now().isoformat(),
+        }
+        _mock_users[phone] = user_data
+        _mock_user_profiles[user_id] = user_data
+        print(f"[MOCK] Created user: {phone} with ID: {user_id}")
+        return user_data
+
     # Create user in Supabase Auth using admin API
+    loop = asyncio.get_event_loop()
     try:
         # Use admin API to create user with phone
-        auth_response = supabase.auth.admin.create_user({
-            "phone": phone,
-            "password": password,
-            "phone_confirm": True,  # Auto-confirm phone
-            "email_confirm": True,  # Auto-confirm email if provided
-        })
+        auth_response = await loop.run_in_executor(
+            _executor,
+            lambda: supabase.auth.admin.create_user({
+                "phone": phone,
+                "password": password,
+                "phone_confirm": True,  # Auto-confirm phone
+                "email_confirm": True,  # Auto-confirm email if provided
+            })
+        )
         user_id = auth_response.user.id
         print(f"[DEV] Created auth user: {user_id}")
     except Exception as e:
@@ -102,14 +139,25 @@ async def create_user(phone: str, password: str) -> dict:
         "is_verified": True,  # Verified via SMS
     }
 
-    response = supabase.table("profiles").insert(profile_data).execute()
+    response = await loop.run_in_executor(
+        _executor,
+        lambda: supabase.table("profiles").insert(profile_data).execute()
+    )
 
     return response.data[0]
 
 
 async def get_user_by_phone(phone: str) -> Optional[dict]:
     """Get user by phone number"""
-    response = supabase.table("profiles").select("*").eq("phone", phone).execute()
+    # Mock mode: Use in-memory storage
+    if settings.MOCK_MODE or supabase is None:
+        return _mock_users.get(phone)
+
+    loop = asyncio.get_event_loop()
+    response = await loop.run_in_executor(
+        _executor,
+        lambda: supabase.table("profiles").select("*").eq("phone", phone).execute()
+    )
 
     if response.data:
         return response.data[0]
@@ -117,11 +165,31 @@ async def get_user_by_phone(phone: str) -> Optional[dict]:
 
 
 async def get_user_by_id(user_id: str) -> Optional[dict]:
-    """Get user by ID"""
-    response = supabase.table("profiles").select("*").eq("id", user_id).execute()
+    """Get user by ID with credits"""
+    # Mock mode: Use in-memory storage
+    if settings.MOCK_MODE or supabase is None:
+        return _mock_user_profiles.get(user_id)
+
+    loop = asyncio.get_event_loop()
+    response = await loop.run_in_executor(
+        _executor,
+        lambda: supabase.table("profiles").select("*").eq("id", user_id).execute()
+    )
 
     if response.data:
-        return response.data[0]
+        user = response.data[0]
+
+        # Get user credits
+        credits_response = await loop.run_in_executor(
+            _executor,
+            lambda: supabase.table("credits").select("balance").eq("user_id", user_id).execute()
+        )
+        if credits_response.data:
+            user["credits"] = credits_response.data[0].get("balance", 0)
+        else:
+            user["credits"] = 0
+
+        return user
     return None
 
 
@@ -132,13 +200,24 @@ async def authenticate_user(phone: str, password: str) -> Optional[dict]:
     if not user:
         return None
 
+    # Mock mode: Simple password comparison (no hashing)
+    if settings.MOCK_MODE or supabase is None:
+        stored_password = user.get("password", "")
+        if password == stored_password:
+            return user
+        return None
+
     # In production, verify against Supabase Auth
     # For now, we'll use a simplified approach
+    loop = asyncio.get_event_loop()
     try:
-        auth_response = supabase.auth.sign_in_with_password({
-            "phone": phone,
-            "password": password,
-        })
+        auth_response = await loop.run_in_executor(
+            _executor,
+            lambda: supabase.auth.sign_in_with_password({
+                "phone": phone,
+                "password": password,
+            })
+        )
         return user
     except Exception:
         return None
@@ -153,6 +232,21 @@ async def update_user(user_id: str, **kwargs) -> dict:
         user = await get_user_by_id(user_id)
         return user
 
-    response = supabase.table("profiles").update(update_data).eq("id", user_id).execute()
+    # Mock mode: Update in-memory storage
+    if settings.MOCK_MODE or supabase is None:
+        if user_id in _mock_user_profiles:
+            _mock_user_profiles[user_id].update(update_data)
+            # Also update in phone index if phone exists
+            phone = _mock_user_profiles[user_id].get("phone")
+            if phone and phone in _mock_users:
+                _mock_users[phone].update(update_data)
+            return _mock_user_profiles[user_id]
+        return await get_user_by_id(user_id)
+
+    loop = asyncio.get_event_loop()
+    response = await loop.run_in_executor(
+        _executor,
+        lambda: supabase.table("profiles").update(update_data).eq("id", user_id).execute()
+    )
 
     return response.data[0]

@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: str = "*"
 
+    # Development mode
+    MOCK_MODE: bool = False  # Set to True to bypass Supabase and use in-memory storage
+
     class Config:
         env_file = ".env"
         case_sensitive = True

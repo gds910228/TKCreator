@@ -16,12 +16,23 @@ supabase: Client = create_client(
 
 
 async def get_user(user_id: str) -> Optional[dict]:
-    """Get user by ID"""
+    """Get user by ID with credits"""
+    # Get user profile
     response = supabase.table("profiles").select("*").eq("id", user_id).execute()
 
-    if response.data:
-        return response.data[0]
-    return None
+    if not response.data:
+        return None
+
+    user = response.data[0]
+
+    # Get user credits
+    credits_response = supabase.table("credits").select("balance").eq("user_id", user_id).execute()
+    if credits_response.data:
+        user["credits"] = credits_response.data[0].get("balance", 0)
+    else:
+        user["credits"] = 0
+
+    return user
 
 
 async def update_user(user_id: str, **kwargs) -> dict:

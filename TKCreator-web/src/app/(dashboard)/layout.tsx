@@ -2,19 +2,31 @@
 
 import { ReactNode } from "react"
 import { Sidebar, Header } from "@/components/layout"
-
-// Mock user data - will be replaced with actual auth
-const mockUser = {
-  phone: "18476335344",
-  planType: "free",
-  credits: 20,
-}
+import { useAuthStore } from "@/lib/store"
 
 export default function DashboardLayout({
   children,
 }: {
   children: ReactNode
 }) {
+  const { user, isAuthenticated } = useAuthStore()
+
+  // 如果未登录，不显示 Dashboard
+  if (!isAuthenticated || !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-foreground-muted">请先登录</p>
+      </div>
+    )
+  }
+
+  // 转换用户数据格式
+  const userData = {
+    phone: user.phone || "",
+    planType: user.plan_type || "free",
+    credits: user.credits || 0,
+  }
+
   return (
     <div className="min-h-screen bg-background flex">
       {/* Sidebar */}
@@ -23,7 +35,7 @@ export default function DashboardLayout({
       {/* Main Content */}
       <div className="flex-1 ml-64">
         {/* Header */}
-        <Header user={mockUser} />
+        <Header user={userData} />
 
         {/* Page Content */}
         <main className="p-6">

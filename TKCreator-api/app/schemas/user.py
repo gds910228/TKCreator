@@ -97,6 +97,7 @@ class UserResponse(BaseModel):
     plan_type: str
     is_verified: bool
     created_at: datetime
+    credits: Optional[int] = None
 
     class Config:
         from_attributes = True

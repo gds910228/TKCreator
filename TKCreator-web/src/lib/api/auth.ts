@@ -9,6 +9,7 @@ export interface User {
   plan_type: 'free' | 'starter' | 'pro' | 'enterprise'
   is_verified: boolean
   created_at: string
+  credits?: number
 }
 
 export interface TokenResponse {

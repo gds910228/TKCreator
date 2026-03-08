@@ -17,17 +17,17 @@ from app.core.exceptions import setup_exception_handlers
 async def lifespan(app: FastAPI):
     """Application lifespan events"""
     # Startup
-    print(f"🚀 {settings.APP_NAME} v{settings.APP_VERSION} starting...")
+    print(f"{settings.APP_NAME} v{settings.APP_VERSION} starting...")
 
     # Ensure uploads directory exists
     uploads_dir = Path(__file__).parent.parent / "public" / "uploads"
     uploads_dir.mkdir(parents=True, exist_ok=True)
-    print(f"📁 Uploads directory: {uploads_dir}")
+    print(f"Uploads directory: {uploads_dir}")
 
     yield
 
     # Shutdown
-    print(f"👋 {settings.APP_NAME} shutting down...")
+    print(f"{settings.APP_NAME} shutting down...")
 
 
 # Create FastAPI application
@@ -42,12 +42,14 @@ app = FastAPI(
 )
 
 # CORS middleware
+# Allow all origins for development
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS.split(","),
-    allow_credentials=True,
+    allow_origins=["*"],  # Allow all origins for development
+    allow_credentials=False,  # Must be False when using wildcard origins
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 # Setup exception handlers
