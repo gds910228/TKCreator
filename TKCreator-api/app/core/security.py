@@ -56,10 +56,14 @@ def create_refresh_token(data: dict) -> str:
 
 def decode_token(token: str) -> dict:
     """Decode and validate a JWT token"""
+    import sys
     try:
+        print(f"[DEBUG] Attempting to decode token: {token[:20]}...", file=sys.stderr)
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        print(f"[DEBUG] Token decoded successfully", file=sys.stderr)
         return payload
-    except JWTError:
+    except JWTError as e:
+        print(f"[DEBUG] JWT decode error: {e}", file=sys.stderr)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
@@ -71,10 +75,16 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
 ) -> dict:
     """Get the current authenticated user from the JWT token"""
+    import sys
     token = credentials.credentials
+    print(f"[DEBUG get_current_user] Received token", file=sys.stderr)
+
     payload = decode_token(token)
 
+    print(f"[DEBUG get_current_user] Token type: {payload.get('type')}", file=sys.stderr)
+
     if payload.get("type") != "access":
+        print(f"[DEBUG get_current_user] Invalid token type", file=sys.stderr)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token type",
@@ -82,11 +92,13 @@ async def get_current_user(
 
     user_id = payload.get("sub")
     if user_id is None:
+        print(f"[DEBUG get_current_user] No user_id in token", file=sys.stderr)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
         )
 
+    print(f"[DEBUG get_current_user] User authenticated: {user_id}", file=sys.stderr)
     return {
         "id": user_id,
         "phone": payload.get("phone"),

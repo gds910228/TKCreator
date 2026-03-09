@@ -72,6 +72,43 @@ class RegisterRequest(BaseModel):
     code: str = Field(..., min_length=4, max_length=6)
     password: str = Field(..., min_length=6)
 
+    @field_validator('password')
+    @classmethod
+    def validate_password(cls, v):
+        # Password must be at least 6 characters
+        if len(v) < 6:
+            raise ValueError('密码长度不能少于6位')
+
+        # Password must contain both letters and numbers
+        has_letter = any(c.isalpha() for c in v)
+        has_number = any(c.isdigit() for c in v)
+
+        if not (has_letter and has_number):
+            raise ValueError('密码必须包含字母和数字')
+
+        return v
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=6, description="Current password")
+    new_password: str = Field(..., min_length=6, description="New password (must be 6+ characters with letters and numbers)")
+
+    @field_validator('new_password')
+    @classmethod
+    def validate_password(cls, v):
+        # Password must be at least 6 characters
+        if len(v) < 6:
+            raise ValueError('密码长度不能少于6位')
+
+        # Password must contain both letters and numbers
+        has_letter = any(c.isalpha() for c in v)
+        has_number = any(c.isdigit() for c in v)
+
+        if not (has_letter and has_number):
+            raise ValueError('密码必须包含字母和数字')
+
+        return v
+
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -269,3 +306,38 @@ class SuccessResponse(BaseModel):
 class ErrorResponse(BaseModel):
     success: bool = False
     error: dict
+
+
+# ============================================
+# Password Reset Schemas
+# ============================================
+
+class SendResetCodeRequest(BaseModel):
+    phone: str = Field(..., description="Phone number with country code")
+
+
+class VerifyResetCodeRequest(BaseModel):
+    phone: str = Field(..., description="Phone number with country code")
+    code: str = Field(..., min_length=4, max_length=6, description="Verification code")
+
+
+class ResetPasswordRequest(BaseModel):
+    phone: str = Field(..., description="Phone number with country code")
+    code: str = Field(..., min_length=4, max_length=6, description="Verification code")
+    new_password: str = Field(..., min_length=6, description="New password (must be 6+ characters with letters and numbers)")
+
+    @field_validator('new_password')
+    @classmethod
+    def validate_password(cls, v):
+        # Password must be at least 6 characters
+        if len(v) < 6:
+            raise ValueError('密码长度不能少于6位')
+
+        # Password must contain both letters and numbers
+        has_letter = any(c.isalpha() for c in v)
+        has_number = any(c.isdigit() for c in v)
+
+        if not (has_letter and has_number):
+            raise ValueError('密码必须包含字母和数字')
+
+        return v

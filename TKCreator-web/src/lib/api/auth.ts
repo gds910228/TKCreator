@@ -68,6 +68,14 @@ export const authApi = {
   async updateProfile(data: { username?: string; avatar_url?: string }): Promise<User> {
     return apiClient.put('/api/v1/users/me', data)
   },
+
+  // Change password
+  async changePassword(data: {
+    current_password: string
+    new_password: string
+  }): Promise<{ success: boolean; message: string }> {
+    return apiClient.post('/api/v1/auth/change-password', data)
+  },
 }
 
 // Token management

@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Phone, Lock, Eye, EyeOff, AlertCircle } from "lucide-react"
+import { Phone, Lock, Eye, EyeOff, AlertCircle, UserCheck } from "lucide-react"
 import { Button, Input, Card, CardContent } from "@/components/ui"
 import { useAuthStore } from "@/lib/store"
 
@@ -28,6 +28,36 @@ export default function RegisterPage() {
       return `+${cleaned}`
     }
     return `+86${cleaned}`
+  }
+
+  // Password validation
+  const validatePassword = (password: string): { valid: boolean; message?: string } => {
+    if (password.length < 6) {
+      return { valid: false, message: "密码长度不能少于6位" }
+    }
+    const hasLetter = /[a-zA-Z]/.test(password)
+    const hasNumber = /[0-9]/.test(password)
+    if (!hasLetter || !hasNumber) {
+      return { valid: false, message: "密码必须包含字母和数字" }
+    }
+    return { valid: true }
+  }
+
+  // Check password strength
+  const getPasswordStrength = (password: string): string => {
+    if (password.length === 0) return ""
+    const validation = validatePassword(password)
+    if (!validation.valid) return "weak"
+
+    let strength = 0
+    if (password.length >= 8) strength++
+    if (password.length >= 12) strength++
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) strength++
+    if (/[^a-zA-Z0-9]/.test(password)) strength++
+
+    if (strength <= 1) return "weak"
+    if (strength <= 2) return "medium"
+    return "strong"
   }
 
   const handleSendCode = async () => {
@@ -71,8 +101,10 @@ export default function RegisterPage() {
       return
     }
 
-    if (phoneForm.password.length < 6) {
-      setLocalError("密码至少需要6位")
+    // Password validation
+    const passwordValidation = validatePassword(phoneForm.password)
+    if (!passwordValidation.valid) {
+      setLocalError(passwordValidation.message || "密码格式不正确")
       return
     }
 
@@ -91,10 +123,25 @@ export default function RegisterPage() {
       router.push("/dashboard")
     } catch (err) {
       // Error is already set in the store
+      console.error('[Register] Registration failed:', err)
+      // The error message should be in the store's error state
     }
   }
 
   const displayError = localError || error
+
+  // Debug: log error state changes
+  useEffect(() => {
+    if (error) {
+      console.log('[Register] Store error updated:', error)
+    }
+  }, [error])
+
+  useEffect(() => {
+    if (localError) {
+      console.log('[Register] Local error updated:', localError)
+    }
+  }, [localError])
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-6">
@@ -108,11 +155,48 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold">注册 TKCreator 账户</h1>
         </div>
 
-        {/* Error Alert */}
+        {/* Error Modal */}
         {displayError && (
-          <div className="mb-4 p-3 bg-error/10 border border-error/20 rounded-lg flex items-center gap-2 text-error text-sm">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{displayError}</span>
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
+            <div className="bg-background rounded-xl shadow-2xl max-w-md w-full p-6 animate-scale-in">
+              {/* Icon */}
+              <div className="flex justify-center mb-4">
+                <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center animate-bounce-in">
+                  <AlertCircle className="w-8 h-8 text-error" />
+                </div>
+              </div>
+
+              {/* Message */}
+              <div className="text-center mb-6">
+                <h3 className="text-lg font-semibold text-foreground mb-2">注册失败</h3>
+                <p className="text-foreground-secondary text-sm">{displayError}</p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-3">
+                {displayError.includes("已注册") && (
+                  <Button
+                    className="w-full"
+                    onClick={() => {
+                      clearError()
+                      router.push("/login")
+                    }}
+                  >
+                    <UserCheck className="w-4 h-4 mr-2" />
+                    去登录
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    clearError()
+                  }}
+                >
+                  关闭
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -179,13 +263,14 @@ export default function RegisterPage() {
                 <div className="relative">
                   <Input
                     type={showPassword ? "text" : "password"}
-                    placeholder="请输入密码 (至少6位)"
+                    placeholder="请输入密码（6位以上，包含字母和数字）"
                     icon={<Lock className="w-4 h-4" />}
                     value={phoneForm.password}
                     onChange={(e) =>
                       setPhoneForm({ ...phoneForm, password: e.target.value })
                     }
                     minLength={6}
+                    className={phoneForm.password && !validatePassword(phoneForm.password).valid ? "border-error" : ""}
                   />
                   <button
                     type="button"
@@ -199,22 +284,78 @@ export default function RegisterPage() {
                     )}
                   </button>
                 </div>
+                {/* Password requirements */}
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs text-foreground-muted">密码要求：</p>
+                  <ul className="text-xs text-foreground-muted space-y-1 ml-4">
+                    <li className={phoneForm.password.length >= 6 ? "text-green-500" : ""}>
+                      • 长度不少于6位
+                    </li>
+                    <li className={/[a-zA-Z]/.test(phoneForm.password) ? "text-green-500" : ""}>
+                      • 包含字母
+                    </li>
+                    <li className={/[0-9]/.test(phoneForm.password) ? "text-green-500" : ""}>
+                      • 包含数字
+                    </li>
+                  </ul>
+                </div>
+                {/* Password strength indicator */}
+                {phoneForm.password && validatePassword(phoneForm.password).valid && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="flex-1 h-1 bg-gray-200 rounded overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${
+                          getPasswordStrength(phoneForm.password) === "weak"
+                            ? "w-1/3 bg-red-500"
+                            : getPasswordStrength(phoneForm.password) === "medium"
+                            ? "w-2/3 bg-yellow-500"
+                            : "w-full bg-green-500"
+                        }`}
+                      />
+                    </div>
+                    <span className="text-xs text-foreground-muted">
+                      {getPasswordStrength(phoneForm.password) === "weak"
+                        ? "弱"
+                        : getPasswordStrength(phoneForm.password) === "medium"
+                        ? "中"
+                        : "强"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div>
                 <label className="block text-sm font-medium mb-2">
                   <span className="text-error">*</span> 确认密码
                 </label>
-                <Input
-                  type="password"
-                  placeholder="请再次输入密码"
-                  icon={<Lock className="w-4 h-4" />}
-                  value={phoneForm.confirmPassword}
-                  onChange={(e) =>
-                    setPhoneForm({ ...phoneForm, confirmPassword: e.target.value })
-                  }
-                  minLength={6}
-                />
+                <div className="relative">
+                  <Input
+                    type="password"
+                    placeholder="请再次输入密码"
+                    icon={<Lock className="w-4 h-4" />}
+                    value={phoneForm.confirmPassword}
+                    onChange={(e) =>
+                      setPhoneForm({ ...phoneForm, confirmPassword: e.target.value })
+                    }
+                    minLength={6}
+                    className={
+                      phoneForm.confirmPassword &&
+                      phoneForm.password !== phoneForm.confirmPassword
+                        ? "border-error"
+                        : phoneForm.confirmPassword && phoneForm.password === phoneForm.confirmPassword
+                        ? "border-green-500"
+                        : ""
+                    }
+                  />
+                  {phoneForm.confirmPassword && phoneForm.password === phoneForm.confirmPassword && (
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 text-green-500">
+                      ✓
+                    </div>
+                  )}
+                </div>
+                {phoneForm.confirmPassword && phoneForm.password !== phoneForm.confirmPassword && (
+                  <p className="text-xs text-error mt-1">两次输入的密码不一致</p>
+                )}
               </div>
 
               <Button type="submit" className="w-full" loading={isLoading}>

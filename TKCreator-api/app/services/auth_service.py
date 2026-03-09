@@ -93,7 +93,7 @@ async def create_user(phone: str, password: str) -> dict:
     # Check if user exists
     existing = await get_user_by_phone(phone)
     if existing:
-        raise ValueError(f"User with phone {phone} already exists")
+        raise ValueError("该手机号已注册，请直接登录")
 
     # Mock mode: Use in-memory storage WITHOUT password hashing
     if settings.MOCK_MODE or supabase is None:
@@ -250,3 +250,165 @@ async def update_user(user_id: str, **kwargs) -> dict:
     )
 
     return response.data[0]
+
+
+async def change_password(user_id: str, current_password: str, new_password: str) -> bool:
+    """
+    Change user password
+
+    Args:
+        user_id: User ID
+        current_password: Current password for verification
+        new_password: New password to set
+
+    Returns:
+        bool: True if password changed successfully
+
+    Raises:
+        ValueError: If current password is incorrect
+    """
+    import sys
+    print(f"[DEBUG auth_service] change_password called for user: {user_id}", file=sys.stderr)
+    print(f"[DEBUG auth_service] MOCK_MODE: {settings.MOCK_MODE}", file=sys.stderr)
+
+    # Mock mode: Update in-memory storage
+    if settings.MOCK_MODE or supabase is None:
+        print(f"[DEBUG auth_service] Using MOCK mode", file=sys.stderr)
+        # Find user by ID
+        user = None
+        for phone, data in _mock_users.items():
+            if data.get("id") == user_id:
+                user = data
+                break
+
+        if not user:
+            print(f"[DEBUG auth_service] User not found in mock storage", file=sys.stderr)
+            raise ValueError("User not found")
+
+        # Verify current password
+        if not verify_password(current_password, user.get("hashed_password", "")):
+            print(f"[DEBUG auth_service] Current password verification failed", file=sys.stderr)
+            raise ValueError("当前密码错误")
+
+        # Update password
+        _mock_users[phone]["hashed_password"] = get_password_hash(new_password)
+        print(f"[DEBUG auth_service] Password updated in mock storage", file=sys.stderr)
+        return True
+
+    # Production mode: Use Supabase Auth Admin API
+    print(f"[DEBUG auth_service] Using Production mode (Supabase)", file=sys.stderr)
+    try:
+        # First, verify current password by attempting to sign in
+        loop = asyncio.get_event_loop()
+
+        # Get user phone from profiles table
+        print(f"[DEBUG auth_service] Fetching user phone from profiles...", file=sys.stderr)
+        profile_response = await loop.run_in_executor(
+            _executor,
+            lambda: supabase.table("profiles").select("phone").eq("id", user_id).single().execute()
+        )
+
+        if not profile_response.data:
+            print(f"[DEBUG auth_service] User profile not found", file=sys.stderr)
+            raise ValueError("User not found")
+
+        phone = profile_response.data.get("phone")
+        print(f"[DEBUG auth_service] User phone: {phone}", file=sys.stderr)
+
+        # Verify current password
+        print(f"[DEBUG auth_service] Verifying current password...", file=sys.stderr)
+        try:
+            await loop.run_in_executor(
+                _executor,
+                lambda: supabase.auth.sign_in_with_password({
+                    "phone": phone,
+                    "password": current_password,
+                })
+            )
+            print(f"[DEBUG auth_service] Current password verified", file=sys.stderr)
+        except Exception as e:
+            print(f"[DEBUG auth_service] Current password verification failed: {e}", file=sys.stderr)
+            raise ValueError("当前密码错误")
+
+        # Update password using Supabase Admin API
+        print(f"[DEBUG auth_service] Updating password via Supabase Admin API...", file=sys.stderr)
+        await loop.run_in_executor(
+            _executor,
+            lambda: supabase.auth.admin.update_user_by_id(
+                user_id,
+                {"password": new_password}
+            )
+        )
+        print(f"[DEBUG auth_service] Password updated successfully", file=sys.stderr)
+
+        return True
+
+    except ValueError:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Failed to change password: {e}", file=sys.stderr)
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        raise ValueError("修改密码失败，请稍后重试")
+
+
+async def reset_password(user_id: str, new_password: str) -> bool:
+    """
+    Reset user password (without verifying current password)
+    Used in password reset flow with SMS verification
+
+    Args:
+        user_id: User ID
+        new_password: New password to set
+
+    Returns:
+        bool: True if password reset successfully
+
+    Raises:
+        ValueError: If user not found or reset fails
+    """
+    import sys
+    print(f"[DEBUG auth_service] reset_password called for user: {user_id}", file=sys.stderr)
+    print(f"[DEBUG auth_service] MOCK_MODE: {settings.MOCK_MODE}", file=sys.stderr)
+
+    # Mock mode: Update in-memory storage
+    if settings.MOCK_MODE or supabase is None:
+        # Find user by ID
+        user = None
+        for phone, data in _mock_users.items():
+            if data.get("id") == user_id:
+                user = data
+                break
+
+        if not user:
+            print(f"[DEBUG auth_service] User not found in mock storage", file=sys.stderr)
+            raise ValueError("用户不存在")
+
+        # Update password (direct storage in mock mode)
+        _mock_users[phone]["password"] = new_password
+        print(f"[DEBUG auth_service] Password reset in mock storage", file=sys.stderr)
+        return True
+
+    # Production mode: Use Supabase Auth Admin API
+    print(f"[DEBUG auth_service] Using Production mode (Supabase)", file=sys.stderr)
+    try:
+        # Update password using Supabase Admin API
+        print(f"[DEBUG auth_service] Resetting password via Supabase Admin API...", file=sys.stderr)
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(
+            _executor,
+            lambda: supabase.auth.admin.update_user_by_id(
+                user_id,
+                {"password": new_password}
+            )
+        )
+        print(f"[DEBUG auth_service] Password reset successfully", file=sys.stderr)
+        return True
+
+    except ValueError:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Failed to reset password: {e}", file=sys.stderr)
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        raise ValueError("重置密码失败，请稍后重试")

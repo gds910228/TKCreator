@@ -46,8 +46,24 @@ class ApiClient {
     })
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'An error occurred' }))
-      throw new ApiError(response.status, error.detail || 'Request failed')
+      const error = await response.json().catch(() => {
+        console.error('[API Client] Failed to parse error response as JSON')
+        return { detail: 'An error occurred' }
+      })
+      console.error('[API Client] Error response:', {
+        status: response.status,
+        statusText: response.statusText,
+        error
+      })
+
+      // Handle different error response formats
+      const errorMessage =
+        error.detail || // FastAPI default format
+        error.error?.message || // Custom exception handler format
+        error.message || // Direct message field
+        'Request failed'
+
+      throw new ApiError(response.status, errorMessage)
     }
 
     return response.json()

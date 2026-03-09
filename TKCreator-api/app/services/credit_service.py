@@ -2,6 +2,7 @@
 Credit service - handles credit balance and transactions
 """
 from typing import Optional, List
+from datetime import datetime, timedelta
 
 from supabase import create_client, Client
 
@@ -23,11 +24,14 @@ async def get_credits(user_id: str) -> dict:
         return response.data[0]
 
     # Create credits record if not exists
+    # Calculate expiration date using Python datetime
+    expires_at = datetime.now() + timedelta(days=settings.CREDITS_EXPIRE_DAYS)
+
     create_response = supabase.table("credits").insert({
         "user_id": user_id,
         "balance": settings.INITIAL_CREDITS,
         "total_earned": settings.INITIAL_CREDITS,
-        "expires_at": f"now() + interval '{settings.CREDITS_EXPIRE_DAYS} days'"
+        "expires_at": expires_at.isoformat()
     }).execute()
 
     return create_response.data[0]

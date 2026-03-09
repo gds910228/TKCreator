@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Phone, Lock, Eye, EyeOff, AlertCircle } from "lucide-react"
+import { Phone, Lock, Eye, EyeOff, AlertCircle, UserPlus, KeyRound } from "lucide-react"
 import { Button, Input, Card, CardContent } from "@/components/ui"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { useAuthStore } from "@/lib/store"
@@ -131,11 +131,66 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold">登录到 TKCreator</h1>
         </div>
 
-        {/* Error Alert */}
+        {/* Error Modal */}
         {displayError && (
-          <div className="mb-4 p-3 bg-error/10 border border-error/20 rounded-lg flex items-center gap-2 text-error text-sm">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{displayError}</span>
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
+            <div className="bg-background rounded-xl shadow-2xl max-w-md w-full p-6 animate-scale-in">
+              {/* Icon */}
+              <div className="flex justify-center mb-4">
+                <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center animate-bounce-in">
+                  <AlertCircle className="w-8 h-8 text-error" />
+                </div>
+              </div>
+
+              {/* Message */}
+              <div className="text-center mb-6">
+                <h3 className="text-lg font-semibold text-foreground mb-2">登录失败</h3>
+                <p className="text-foreground-secondary text-sm">{displayError}</p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-3">
+                {/* 用户不存在 - 显示去注册按钮 */}
+                {displayError.includes("不存在") || displayError.includes("请先注册") ? (
+                  <Button
+                    className="w-full"
+                    onClick={() => {
+                      clearError()
+                      router.push("/register")
+                    }}
+                  >
+                    <UserPlus className="w-4 h-4 mr-2" />
+                    去注册
+                  </Button>
+                ) : null}
+
+                {/* 密码错误 - 显示忘记密码按钮 */}
+                {displayError.includes("密码") || displayError.includes("验证码") ? (
+                  <Button
+                    className="w-full"
+                    variant="outline"
+                    onClick={() => {
+                      clearError()
+                      router.push("/forgot-password")
+                    }}
+                  >
+                    <KeyRound className="w-4 h-4 mr-2" />
+                    忘记密码？
+                  </Button>
+                ) : null}
+
+                {/* 关闭按钮 */}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    clearError()
+                  }}
+                >
+                  关闭
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 
