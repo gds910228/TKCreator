@@ -2,7 +2,7 @@ import { apiClient } from './client'
 
 export type TaskType = 'one_click' | 'viral_clone' | 'video_model' | 'image_model'
 export type TaskStatus = 'pending' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
-export type AIModel = 'sora2_official' | 'sora2_channel' | 'veo3_fast' | 'veo3_frames' | 'nano_banana_pro'
+export type AIModel = 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1' | 'nano_banana_pro'
 
 export interface Task {
   id: string

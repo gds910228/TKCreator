@@ -29,10 +29,10 @@ import { tasksApi, creditsApi, type Task, type CreateTaskRequest } from "@/lib/a
 import { useAuthStore } from "@/lib/store"
 
 const models = [
-  { id: "veo3_fast", name: "Veo3 Fast", credits: 15, paid: false },
-  { id: "veo3_frames", name: "Veo3 Frames", credits: 18, paid: false },
-  { id: "sora2_channel", name: "Sora2 渠道版", credits: 20, paid: false },
-  { id: "sora2_official", name: "Sora2 官标版", credits: 25, paid: true },
+  { id: "veo3", name: "Veo3", credits: 15, paid: false },
+  { id: "veo3.1", name: "Veo3.1", credits: 18, paid: false },
+  { id: "sora-2", name: "Sora-2", credits: 20, paid: false },
+  { id: "sora-2-pro", name: "Sora-2 Pro", credits: 25, paid: false },
 ]
 
 const durations = [

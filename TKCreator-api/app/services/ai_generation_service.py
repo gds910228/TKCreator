@@ -22,25 +22,40 @@ class AIGenerationService:
     async def generate_video(self, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_url: Optional[str] = None) -> Dict[str, Any]:
         """
         Generate video using Sora-2 model
-        POST /v1/videos
+        POST /v1/videos with multipart/form-data
+
+        The API expects quoted values like: model="sora-2"
         """
         url = f"{self.BASE_URL}/v1/videos"
-        
-        # Prepare form data
-        data = {
-            "model": model,
-            "prompt": prompt,
-            "seconds": seconds,
-            "size": size
-        }
-        
+
+        # Log parameters for debugging
+        logger.info(f"[DEBUG] Generating video with model={model}, prompt={prompt[:50]}, seconds={seconds}, size={size}")
+
+        # Build form data with quoted values
+        data = {}
+
+        # According to API docs, values must be quoted
+        data["model"] = f'"{model}"'
+        data["prompt"] = f'"{prompt}"'
+        data["seconds"] = f'"{seconds}"'
+        data["size"] = f'"{size}"'
+
         if input_reference_url:
-            data["input_reference"] = input_reference_url
+            data["input_reference"] = f'"{input_reference_url}"'
+
+        logger.info(f"[DEBUG] Sending form-data to API: {data}")
 
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                # Using data for form fields (multipart/form-data)
+            # Create AsyncClient with explicit limits
+            limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+            async with httpx.AsyncClient(timeout=60.0, limits=limits) as client:
+                # Use data parameter for multipart/form-data
                 response = await client.post(url, headers=self.auth_header, data=data)
+                logger.info(f"[DEBUG] API Response status: {response.status_code}")
+
+                if response.status_code != 200:
+                    logger.error(f"[DEBUG] API Response content: {response.text}")
+
                 response.raise_for_status()
                 return response.json()
         except httpx.HTTPError as e:

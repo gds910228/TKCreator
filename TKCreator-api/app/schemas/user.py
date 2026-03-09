@@ -28,10 +28,10 @@ class TaskStatus(str, Enum):
 
 
 class AIModel(str, Enum):
-    SORA2_OFFICIAL = "sora2_official"
-    SORA2_CHANNEL = "sora2_channel"
-    VEO3_FAST = "veo3_fast"
-    VEO3_FRAMES = "veo3_frames"
+    SORA2 = "sora-2"
+    SORA2_PRO = "sora-2-pro"
+    VEO3_1 = "veo3.1"
+    VEO3 = "veo3"
     NANO_BANANA_PRO = "nano_banana_pro"
 
 

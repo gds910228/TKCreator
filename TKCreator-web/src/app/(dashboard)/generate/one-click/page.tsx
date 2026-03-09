@@ -125,7 +125,7 @@ export default function OneClickGeneratePage() {
     try {
       const taskData: CreateTaskRequest = {
         task_type: "one_click",
-        model: "veo3_fast" as any,
+        model: "veo3.1" as any,
         input_params: {
           prompt: form.script || `为${form.productName}生成一键成片视频`,
           product_name: form.productName,

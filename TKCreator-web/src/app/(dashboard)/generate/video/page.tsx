@@ -28,10 +28,10 @@ import { tasksApi, creditsApi, Task, CreateTaskRequest } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 const models = [
-  { id: "sora2_official", name: "Sora2 官标版", credits: "10~30积分", paid: true },
-  { id: "sora2_channel", name: "Sora2 渠道版", credits: "8~25积分", paid: false },
-  { id: "veo3_fast", name: "Veo3.1 Fast", credits: "5~20积分", paid: false },
-  { id: "veo3_frames", name: "Veo3 Frames", credits: "6~24积分", paid: false },
+  { id: "sora-2", name: "Sora-2", credits: "8~25积分", paid: false },
+  { id: "sora-2-pro", name: "Sora-2 Pro", credits: "10~30积分", paid: false },
+  { id: "veo3", name: "Veo3", credits: "5~20积分", paid: false },
+  { id: "veo3.1", name: "Veo3.1", credits: "6~24积分", paid: false },
 ]
 
 const durations = [
@@ -42,10 +42,10 @@ const durations = [
 
 // Credits cost mapping per model
 const CREDITS_COST: Record<string, Record<string, number>> = {
-  "sora2_official": { "4": 10, "8": 18, "12": 25 },
-  "sora2_channel": { "4": 8, "8": 15, "12": 20 },
-  "veo3_fast": { "4": 5, "8": 10, "12": 15 },
-  "veo3_frames": { "4": 6, "8": 12, "12": 18 },
+  "sora-2": { "4": 8, "8": 15, "12": 20 },
+  "sora-2-pro": { "4": 10, "8": 18, "12": 25 },
+  "veo3": { "4": 5, "8": 10, "12": 15 },
+  "veo3.1": { "4": 6, "8": 12, "12": 18 },
 }
 
 export default function VideoGeneratePage() {
@@ -57,7 +57,7 @@ export default function VideoGeneratePage() {
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
 
   const [form, setForm] = useState({
-    model: "sora2_channel",
+    model: "sora-2",
     imageUrl: "",
     prompt: "",
     aspectRatio: "9:16",

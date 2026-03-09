@@ -15,6 +15,10 @@ async def create_task(
     """
     Create a new generation task (video or image)
     """
+    import sys
+    print(f"[DEBUG] Received request: task_type={request.task_type}, model={request.model}", file=sys.stderr)
+    print(f"[DEBUG] Request input_params: {request.input_params}", file=sys.stderr)
+
     try:
         # Determine task type and route to appropriate service method
         if request.task_type in ["video_model", "one_click", "viral_clone"]:
@@ -27,6 +31,7 @@ async def create_task(
             elif aspect_ratio == "16:9":
                 size = "1280x720"
             
+            print(f"[DEBUG] Calling create_video_task with model={request.model}", file=sys.stderr)
             task = await task_service.create_video_task(
                 user_id=current_user["id"],
                 prompt=request.input_params.get("prompt", ""),
@@ -35,6 +40,7 @@ async def create_task(
                 size=size,
                 input_reference_url=request.input_params.get("input_reference_url") or request.input_params.get("product_image_url")
             )
+            print(f"[DEBUG] Task created successfully: {task.get('id')}", file=sys.stderr)
             return task
             
         elif request.task_type == "image_model":
