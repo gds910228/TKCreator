@@ -249,16 +249,18 @@ export default function ImageGeneratePage() {
                       <p className="text-xs text-foreground-muted mb-4">
                         支持 JPG、PNG 格式
                       </p>
-                      <label className="cursor-pointer">
+                      <label className="cursor-pointer inline-flex">
                         <input
                           type="file"
                           className="hidden"
                           accept="image/jpeg,image/png,image/webp"
                           onChange={handleImageUpload}
                         />
-                        <Button variant="outline" size="sm" type="button">
-                          <Upload className="w-4 h-4 mr-2" />
-                          选择图片
+                        <Button variant="outline" size="sm" asChild>
+                          <span className="inline-flex items-center">
+                            <Upload className="w-4 h-4 mr-2" />
+                            选择图片
+                          </span>
                         </Button>
                       </label>
                     </div>
