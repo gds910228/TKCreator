@@ -114,15 +114,21 @@ async def create_user(phone: str, password: str) -> dict:
 
     # Create user in Supabase Auth using admin API
     loop = asyncio.get_event_loop()
+    phone_email = None
     try:
-        # Use admin API to create user with phone
+        # Generate a virtual email for password login (phone must be in email format)
+        # Format: {phone_without_plus}@phone.tkcreator.com
+        phone_email = f"{phone.replace('+', '')}@phone.tkcreator.com"
+
+        # Use admin API to create user with virtual email and real phone
         auth_response = await loop.run_in_executor(
             _executor,
             lambda: supabase.auth.admin.create_user({
-                "phone": phone,
+                "email": phone_email,  # Virtual email for password login
+                "phone": phone,        # Real phone for OTP
                 "password": password,
-                "phone_confirm": True,  # Auto-confirm phone
-                "email_confirm": True,  # Auto-confirm email if provided
+                "email_confirm": True,
+                "phone_confirm": True,
             })
         )
         user_id = auth_response.user.id
@@ -131,10 +137,11 @@ async def create_user(phone: str, password: str) -> dict:
         print(f"[DEV] Auth creation error: {e}")
         raise ValueError(f"Failed to create user: {str(e)}")
 
-    # Create profile
+    # Create profile with virtual email
     profile_data = {
         "id": user_id,
         "phone": phone,
+        "email": phone_email,  # Store virtual email in profiles table too
         "plan_type": "free",
         "is_verified": True,  # Verified via SMS
     }
@@ -207,14 +214,15 @@ async def authenticate_user(phone: str, password: str) -> Optional[dict]:
             return user
         return None
 
-    # In production, verify against Supabase Auth
-    # For now, we'll use a simplified approach
+    # Production mode: Verify against Supabase Auth
+    # Use virtual email for password login
+    phone_email = f"{phone.replace('+', '')}@phone.tkcreator.com"
     loop = asyncio.get_event_loop()
     try:
         auth_response = await loop.run_in_executor(
             _executor,
             lambda: supabase.auth.sign_in_with_password({
-                "phone": phone,
+                "email": phone_email,
                 "password": password,
             })
         )
