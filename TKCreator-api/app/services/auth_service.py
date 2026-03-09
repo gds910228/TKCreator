@@ -309,11 +309,11 @@ async def change_password(user_id: str, current_password: str, new_password: str
         # First, verify current password by attempting to sign in
         loop = asyncio.get_event_loop()
 
-        # Get user phone from profiles table
-        print(f"[DEBUG auth_service] Fetching user phone from profiles...", file=sys.stderr)
+        # Get user phone and email from profiles table
+        print(f"[DEBUG auth_service] Fetching user data from profiles...", file=sys.stderr)
         profile_response = await loop.run_in_executor(
             _executor,
-            lambda: supabase.table("profiles").select("phone").eq("id", user_id).single().execute()
+            lambda: supabase.table("profiles").select("phone, email").eq("id", user_id).single().execute()
         )
 
         if not profile_response.data:
@@ -321,15 +321,21 @@ async def change_password(user_id: str, current_password: str, new_password: str
             raise ValueError("User not found")
 
         phone = profile_response.data.get("phone")
-        print(f"[DEBUG auth_service] User phone: {phone}", file=sys.stderr)
+        email = profile_response.data.get("email")
 
-        # Verify current password
+        # Generate virtual email if not exists
+        if not email:
+            email = f"{phone.replace('+', '')}@phone.tkcreator.com"
+
+        print(f"[DEBUG auth_service] User phone: {phone}, virtual email: {email}", file=sys.stderr)
+
+        # Verify current password using virtual email
         print(f"[DEBUG auth_service] Verifying current password...", file=sys.stderr)
         try:
             await loop.run_in_executor(
                 _executor,
                 lambda: supabase.auth.sign_in_with_password({
-                    "phone": phone,
+                    "email": email,  # Use virtual email instead of phone
                     "password": current_password,
                 })
             )
@@ -339,10 +345,17 @@ async def change_password(user_id: str, current_password: str, new_password: str
             raise ValueError("当前密码错误")
 
         # Update password using Supabase Admin API
-        print(f"[DEBUG auth_service] Updating password via Supabase Admin API...", file=sys.stderr)
+        # Create a fresh admin client to avoid conflicts with sign_in_with_password
+        print(f"[DEBUG auth_service] Creating fresh admin client for password update...", file=sys.stderr)
+        from supabase import create_client as create_admin_client
+        admin_client = create_admin_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SERVICE_KEY
+        )
+
         await loop.run_in_executor(
             _executor,
-            lambda: supabase.auth.admin.update_user_by_id(
+            lambda: admin_client.auth.admin.update_user_by_id(
                 user_id,
                 {"password": new_password}
             )
