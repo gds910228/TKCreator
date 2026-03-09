@@ -11,6 +11,8 @@ import {
   Download,
   ChevronUp,
   ChevronDown,
+  Upload,
+  X,
 } from "lucide-react"
 import {
   Button,
@@ -60,6 +62,7 @@ export default function ImageGeneratePage() {
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
+  const [uploadedImage, setUploadedImage] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     model: "nano_banana_pro",
@@ -153,6 +156,33 @@ export default function ImageGeneratePage() {
     window.open(url, '_blank')
   }
 
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) {
+      // 验证文件类型
+      if (!file.type.startsWith('image/')) {
+        setError('请选择图片文件')
+        return
+      }
+      // 验证文件大小 (最大10MB)
+      if (file.size > 10 * 1024 * 1024) {
+        setError('图片大小不能超过10MB')
+        return
+      }
+      // 创建预览URL
+      const reader = new FileReader()
+      reader.onloadend = () => {
+        setUploadedImage(reader.result as string)
+        setError('')
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
+  const handleRemoveImage = () => {
+    setUploadedImage(null)
+  }
+
   const getTaskLabel = (task: Task) => {
     return (
       (task.input_params?.prompt as string) ||
@@ -201,6 +231,62 @@ export default function ImageGeneratePage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              {/* Image Upload */}
+              <div>
+                <label className="block text-sm font-medium mb-2">参考图片 (可选)</label>
+                <p className="text-sm text-foreground-muted mb-2">
+                  上传参考图片进行图生图，支持 JPG、PNG 格式，最大 10MB
+                </p>
+                {!uploadedImage ? (
+                  <div className="border-2 border-dashed border-border rounded-lg p-8 hover:border-primary-500 transition-colors">
+                    <div className="flex flex-col items-center justify-center">
+                      <Upload className="w-12 h-12 text-foreground-muted mb-3" />
+                      <p className="text-sm text-foreground-secondary mb-2">
+                        点击或拖拽图片到此处上传
+                      </p>
+                      <p className="text-xs text-foreground-muted mb-4">
+                        支持 JPG、PNG 格式
+                      </p>
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleImageUpload}
+                        />
+                        <Button variant="outline" size="sm" asChild>
+                          <span>
+                            <Upload className="w-4 h-4 mr-2" />
+                            选择图片
+                          </span>
+                        </Button>
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative rounded-lg overflow-hidden border border-border">
+                    <img
+                      src={uploadedImage}
+                      alt="Uploaded preview"
+                      className="w-full h-48 object-cover"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white"
+                      onClick={handleRemoveImage}
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-3">
+                      <p className="text-xs text-white/80">
+                        参考图片已上传
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Prompt */}
