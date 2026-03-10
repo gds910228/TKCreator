@@ -1,6 +1,7 @@
 "use client"
 
-import { ReactNode } from "react"
+import { ReactNode, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { Sidebar, Header } from "@/components/layout"
 import { useAuthStore } from "@/lib/store"
 
@@ -10,6 +11,14 @@ export default function DashboardLayout({
   children: ReactNode
 }) {
   const { user, isAuthenticated } = useAuthStore()
+  const router = useRouter()
+
+  // 如果未登录，跳转到登录页
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      router.push("/login")
+    }
+  }, [isAuthenticated, user, router])
 
   // 如果未登录，不显示 Dashboard
   if (!isAuthenticated || !user) {
