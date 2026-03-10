@@ -84,9 +84,9 @@ class TiktokNotConnectedException(AppException):
 
 class AIServiceException(AppException):
     """Raised when AI service returns an error"""
-    def __init__(self, detail: str, error_code: str = "AI_SERVICE_ERROR"):
+    def __init__(self, detail: str, error_code: str = "AI_SERVICE_ERROR", status_code: int = 500):
         super().__init__(
-            status_code=500,
+            status_code=status_code,
             detail=detail,
             error_code=error_code
         )
@@ -104,7 +104,7 @@ def handle_ai_service_error(error: Exception) -> AIServiceException:
     """
     # Handle httpx HTTP errors
     if isinstance(error, httpx.HTTPStatusError):
-        status_code = error.response.status_code
+        http_status = error.response.status_code
 
         try:
             # Try to parse error response from AI service
@@ -118,44 +118,46 @@ def handle_ai_service_error(error: Exception) -> AIServiceException:
         except:
             ai_message = ""
 
-        # Map status codes to user-friendly messages
-        error_messages = {
-            400: "请求参数有误，请检查输入内容",
-            401: "API认证失败，请检查配置",
-            402: "余额不足，请充值后重试",
-            429: get_429_error_message(ai_message),
-            500: "AI服务暂时不可用，请稍后重试",
-            502: "AI服务网关错误，请稍后重试",
-            503: "AI服务暂时不可用，请稍后重试",
-            504: "请求超时，请稍后重试",
+        # Map AI service status codes to user-friendly messages and HTTP status codes
+        error_mapping = {
+            400: {"message": "请求参数有误，请检查输入内容", "status": 400},
+            401: {"message": "API认证失败，请检查配置", "status": 401},
+            402: {"message": "余额不足，请充值后重试", "status": 402},
+            429: {
+                "message": get_429_error_message(ai_message) + " 您可以稍等几分钟后重试，或切换到其他模型。",
+                "status": 429
+            },
+            500: {"message": "AI服务暂时不可用，请稍后重试", "status": 503},
+            502: {"message": "AI服务网关错误，请稍后重试", "status": 503},
+            503: {"message": "AI服务暂时不可用，请稍后重试", "status": 503},
+            504: {"message": "请求超时，请稍后重试", "status": 504},
         }
 
-        user_message = error_messages.get(
-            status_code,
-            f"AI服务错误（{status_code}），请稍后重试"
+        mapped = error_mapping.get(
+            http_status,
+            {"message": f"AI服务错误（{http_status}），请稍后重试", "status": 502}
         )
 
-        # Add additional context for 429 errors
-        if status_code == 429:
-            user_message += " 您可以稍等几分钟后重试，或切换到其他模型。"
-
         return AIServiceException(
-            detail=user_message,
-            error_code=f"AI_SERVICE_ERROR_{status_code}"
+            detail=mapped["message"],
+            error_code=f"AI_SERVICE_ERROR_{http_status}",
+            status_code=mapped["status"]
         )
 
     # Handle timeout errors
     elif isinstance(error, httpx.TimeoutException):
         return AIServiceException(
             detail="请求超时，请稍后重试",
-            error_code="AI_SERVICE_TIMEOUT"
+            error_code="AI_SERVICE_TIMEOUT",
+            status_code=504
         )
 
     # Handle network errors
     elif isinstance(error, httpx.NetworkError):
         return AIServiceException(
             detail="网络连接失败，请检查网络设置",
-            error_code="AI_SERVICE_NETWORK_ERROR"
+            error_code="AI_SERVICE_NETWORK_ERROR",
+            status_code=503
         )
 
     # Default error
@@ -164,7 +166,8 @@ def handle_ai_service_error(error: Exception) -> AIServiceException:
         logger.error(f"Unexpected AI service error: {type(error).__name__}: {str(error)}")
         return AIServiceException(
             detail="视频生成失败，请稍后重试",
-            error_code="AI_SERVICE_UNKNOWN_ERROR"
+            error_code="AI_SERVICE_UNKNOWN_ERROR",
+            status_code=500
         )
 
 

@@ -4,6 +4,7 @@ from typing import List, Optional
 from app.services.task_service import task_service
 from app.core.security import get_current_user
 from app.schemas.task import CreateTaskRequest, TaskResponse
+from app.core.exceptions import AppException
 
 router = APIRouter()
 
@@ -58,9 +59,16 @@ async def create_task(
             
         else:
             raise HTTPException(status_code=400, detail="Invalid task type")
-            
+
+    except AppException:
+        # Let AppException (including AIServiceException) propagate
+        # They will be handled by the global exception handler
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Unexpected errors
+        import logging
+        logging.exception("Unexpected error in create_task")
+        raise HTTPException(status_code=500, detail="创建任务失败，请稍后重试")
 
 @router.get("/", response_model=dict)
 async def get_tasks(
@@ -81,8 +89,12 @@ async def get_tasks(
             status=status,
             task_type=task_type
         )
+    except AppException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        import logging
+        logging.exception("Unexpected error in get_tasks")
+        raise HTTPException(status_code=500, detail="获取任务列表失败")
 
 @router.get("/{task_id}", response_model=TaskResponse)
 async def get_task(
@@ -97,5 +109,12 @@ async def get_task(
         if not task:
             raise HTTPException(status_code=404, detail="Task not found")
         return task
+    except HTTPException:
+        # Re-raise HTTPException (like 404)
+        raise
+    except AppException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        import logging
+        logging.exception("Unexpected error in get_task")
+        raise HTTPException(status_code=500, detail="获取任务状态失败")
