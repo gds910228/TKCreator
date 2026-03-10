@@ -36,7 +36,7 @@ export const assetsApi = {
     }
 
     const result = await response.json()
-    return result.data
+    return result as Asset
   },
 
   // Get all assets
@@ -63,7 +63,8 @@ export const assetsApi = {
       throw new Error('Failed to fetch assets')
     }
 
-    return response.json()
+    const result = await response.json()
+    return result as { data: Asset[], total: number, page: number, limit: number }
   },
 
   // Get single asset
@@ -80,7 +81,7 @@ export const assetsApi = {
     }
 
     const result = await response.json()
-    return result.data
+    return result as Asset
   },
 
   // Delete asset
@@ -97,6 +98,7 @@ export const assetsApi = {
       throw new Error('Failed to delete asset')
     }
 
-    return response.json()
+    const result = await response.json()
+    return result as { success: boolean; message: string }
   },
 }
