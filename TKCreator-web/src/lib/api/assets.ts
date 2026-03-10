@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
 
 export interface Asset {
   id: string
@@ -18,14 +18,25 @@ export interface Asset {
 export const assetsApi = {
   // Upload asset
   async uploadAsset(formData: FormData): Promise<Asset> {
-    const response = await apiClient.request<{ data: Asset }>('/api/v1/assets/upload', {
+    // Use fetch directly to avoid Content-Type override
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+
+    const response = await fetch(`${API_BASE_URL}/api/v1/assets/upload`, {
       method: 'POST',
-      body: formData,
-      // Don't set Content-Type header, let browser set it with boundary
-      headers: {} as any
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        // Don't set Content-Type for FormData, let browser set it with boundary
+      },
+      body: formData
     })
 
-    return response.data
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Upload failed' }))
+      throw new Error(error.detail || error.error?.message || 'Upload failed')
+    }
+
+    const result = await response.json()
+    return result.data
   },
 
   // Get all assets
@@ -40,21 +51,52 @@ export const assetsApi = {
     if (params?.asset_type) searchParams.append('asset_type', params.asset_type)
 
     const query = searchParams.toString()
-    return apiClient.get(`/api/v1/assets${query ? `?${query}` : ''}`)
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const response = await fetch(`${API_BASE_URL}/api/v1/assets${query ? `?${query}` : ''}`, {
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` })
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error('Failed to fetch assets')
+    }
+
+    return response.json()
   },
 
   // Get single asset
   async getAsset(assetId: string): Promise<Asset> {
-    const response = await apiClient.request<{ data: Asset }>(`/api/v1/assets/${assetId}`, {
-      method: 'GET'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const response = await fetch(`${API_BASE_URL}/api/v1/assets/${assetId}`, {
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` })
+      }
     })
-    return response.data
+
+    if (!response.ok) {
+      throw new Error('Failed to fetch asset')
+    }
+
+    const result = await response.json()
+    return result.data
   },
 
   // Delete asset
   async deleteAsset(assetId: string): Promise<{ success: boolean; message: string }> {
-    return apiClient.request(`/api/v1/assets/${assetId}`, {
-      method: 'DELETE'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const response = await fetch(`${API_BASE_URL}/api/v1/assets/${assetId}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` })
+      }
     })
+
+    if (!response.ok) {
+      throw new Error('Failed to delete asset')
+    }
+
+    return response.json()
   },
 }
