@@ -2,7 +2,13 @@ import { apiClient } from './client'
 
 export type TaskType = 'one_click' | 'viral_clone' | 'video_model' | 'image_model'
 export type TaskStatus = 'pending' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
-export type AIModel = 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1' | 'nano_banana_pro'
+export type AIModel =
+  // Video models
+  | 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1'
+  // Image models - Nano Banana
+  | 'nano-banana' | 'nano-banana-pro' | 'nano-banana-pro-2k' | 'nano-banana-pro-4k'
+  // Image models - Flux Kontext
+  | 'flux-kontext-pro' | 'flux-kontext-max'
 
 export interface Task {
   id: string

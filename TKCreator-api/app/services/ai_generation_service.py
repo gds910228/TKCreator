@@ -105,72 +105,61 @@ class AIGenerationService:
                 logger.error(f"Response content: {e.response.text}")
             raise
 
-    async def generate_image(self, prompt: str, model: str = "gemini-3-pro-image-preview", size: str = "1:1", input_reference_urls: Optional[List[str]] = None, async_mode: bool = False) -> Dict[str, Any]:
+    async def generate_image(self, prompt: str, model: str = "nano-banana", size: str = "1:1", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
-        Generate image using Gemini-3-Pro model
-        
-        If async_mode is True (for 2k/4k models):
-        POST /v1/videos (Yes, the doc says /v1/videos for async image task)
-        
-        If async_mode is False (for chat format):
-        POST /v1/chat/completions
+        Generate image using supported models
+
+        Supported models:
+        - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
+        - Flux Kontext: flux-kontext-pro, flux-kontext-max
+
+        Uses POST /v1/chat/completions for all image generation
+
+        Reference: https://tuzi-api.apifox.cn/343646955e0
         """
-        
-        if async_mode:
-            # Async mode (Task based)
-            url = f"{self.BASE_URL}/v1/videos"
-            data = {
-                "model": model, # e.g. gemini-3-pro-image-preview-2k-async
-                "prompt": prompt,
-                "size": size
+        url = f"{self.BASE_URL}/v1/chat/completions"
+
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt}
+                ]
             }
-            if input_reference_urls:
-                # Pass list of URLs, httpx handles list as multiple form fields with same key
-                data["input_reference"] = input_reference_urls
+        ]
 
-            try:
-                async with httpx.AsyncClient(timeout=60.0) as client:
-                    response = await client.post(url, headers=self.auth_header, data=data)
-                    response.raise_for_status()
-                    return response.json()
-            except httpx.HTTPError as e:
-                logger.error(f"Error generating image (async): {str(e)}")
-                raise
+        if input_reference_urls:
+            for img_url in input_reference_urls:
+                messages[0]["content"].append({
+                    "type": "image_url",
+                    "image_url": {"url": img_url}
+                })
 
-        else:
-            # Sync/Chat mode
-            url = f"{self.BASE_URL}/v1/chat/completions"
-            
-            messages = [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt}
-                    ]
-                }
-            ]
-            
-            if input_reference_urls:
-                for img_url in input_reference_urls:
-                    messages[0]["content"].append({
-                        "type": "image_url",
-                        "image_url": {"url": img_url}
-                    })
+        payload = {
+            "model": model,
+            "stream": False,
+            "messages": messages
+        }
 
-            payload = {
-                "model": model,
-                "stream": False,
-                "messages": messages
-            }
+        # Add size parameter for models that support it
+        if model.startswith("nano-banana") or model.startswith("flux-kontext"):
+            payload["size"] = size
 
-            try:
-                async with httpx.AsyncClient(timeout=60.0) as client:
-                    response = await client.post(url, headers=self.headers, json=payload)
-                    response.raise_for_status()
-                    return response.json()
-            except httpx.HTTPError as e:
-                logger.error(f"Error generating image (chat): {str(e)}")
-                raise
+        try:
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                response = await client.post(url, headers=self.headers, json=payload)
+                logger.info(f"[DEBUG] Image generation API Response status: {response.status_code}")
+
+                if response.status_code != 200:
+                    logger.error(f"[DEBUG] API Response content: {response.text}")
+
+                response.raise_for_status()
+                return response.json()
+        except httpx.HTTPError as e:
+            logger.error(f"Error generating image: {str(e)}")
+            if hasattr(e, 'response') and e.response:
+                logger.error(f"Response content: {e.response.text}")
+            raise
 
     async def get_task_status(self, task_id: str) -> Dict[str, Any]:
         """

@@ -10,10 +10,9 @@ class CreateVideoTaskRequest(BaseModel):
 
 class CreateImageTaskRequest(BaseModel):
     prompt: str
-    model: str = "gemini-3-pro-image-preview"
+    model: str = "nano-banana"  # Default to nano-banana (supports: nano-banana, nano-banana-pro, flux-pro, flux-schnell, etc.)
     size: str = "1:1"
     input_reference_urls: Optional[List[str]] = None
-    async_mode: bool = False
 
 class TaskInputParams(BaseModel):
     prompt: Optional[str] = None
@@ -21,7 +20,6 @@ class TaskInputParams(BaseModel):
     size: Optional[str] = None
     input_reference_url: Optional[str] = None
     input_reference_urls: Optional[List[str]] = None
-    async_mode: bool = False
     # Add other fields as needed to match frontend
     duration: Optional[str] = None # frontend sends duration
     aspect_ratio: Optional[str] = None # frontend sends aspect_ratio

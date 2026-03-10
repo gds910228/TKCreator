@@ -26,25 +26,35 @@ import {
   SelectValue,
   Progress,
 } from "@/components/ui"
-import { tasksApi, creditsApi, type Task, type CreateTaskRequest } from "@/lib/api"
+import { tasksApi, creditsApi, assetsApi, type Task, type CreateTaskRequest } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 const models = [
-  { id: "nano_banana_pro", name: "Nano Banana Pro", credits: 2, paid: false },
-  { id: "flux_pro", name: "Flux Pro", credits: 3, paid: false },
-  { id: "dalle3", name: "DALL-E 3", credits: 5, paid: true },
+  // Nano Banana 系列
+  { id: "nano-banana", name: "Nano Banana", credits: 2, paid: false },
+  { id: "nano-banana-pro", name: "Nano Banana Pro", credits: 3, paid: false },
+  { id: "nano-banana-pro-2k", name: "Nano Banana Pro 2K", credits: 4, paid: false },
+  { id: "nano-banana-pro-4k", name: "Nano Banana Pro 4K", credits: 5, paid: false },
+  // Flux Kontext 系列
+  { id: "flux-kontext-pro", name: "Flux Kontext Pro", credits: 3, paid: false },
+  { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 5, paid: false },
 ]
 
 const sizes = [
-  { id: "1024x1024", name: "1:1 方形" },
-  { id: "1024x1792", name: "9:16 竖屏" },
-  { id: "1792x1024", name: "16:9 横屏" },
+  { id: "1:1", name: "1:1 方形" },
+  { id: "9:16", name: "9:16 竖屏" },
+  { id: "16:9", name: "16:9 横屏" },
+  { id: "2:3", name: "2:3 竖版" },
+  { id: "3:2", name: "3:2 横版" },
 ]
 
 const CREDITS_COST: Record<string, number> = {
-  "nano_banana_pro": 2,
-  "flux_pro": 3,
-  "dalle3": 5,
+  "nano-banana": 2,
+  "nano-banana-pro": 3,
+  "nano-banana-pro-2k": 4,
+  "nano-banana-pro-4k": 5,
+  "flux-kontext-pro": 3,
+  "flux-kontext-max": 5,
 }
 
 const statusLabels: Record<string, string> = {
@@ -65,9 +75,9 @@ export default function ImageGeneratePage() {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null)
 
   const [form, setForm] = useState({
-    model: "nano_banana_pro",
+    model: "nano-banana",
     prompt: "",
-    size: "1024x1024",
+    size: "1:1",
     quantity: 1,
   })
 
@@ -118,13 +128,40 @@ export default function ImageGeneratePage() {
 
     setLoading(true)
     try {
+      // Upload image if provided
+      let inputReferenceUrls: string[] | undefined = undefined
+      if (uploadedImage) {
+        try {
+          // Convert base64 to blob
+          const response = await fetch(uploadedImage)
+          const blob = await response.blob()
+          const file = new File([blob], 'reference.jpg', { type: 'image/jpeg' })
+
+          // Create FormData
+          const formData = new FormData()
+          formData.append('file', file)
+          formData.append('is_public', 'false')
+
+          // Upload asset
+          const asset = await assetsApi.uploadAsset(formData)
+          inputReferenceUrls = [asset.file_url]
+
+          console.log("Image uploaded successfully:", asset.file_url)
+        } catch (uploadErr: any) {
+          console.error("Failed to upload image:", uploadErr)
+          setError("图片上传失败: " + (uploadErr.message || "未知错误"))
+          setLoading(false)
+          return
+        }
+      }
+
       const taskData: CreateTaskRequest = {
         task_type: "image_model",
         model: form.model as any,
         input_params: {
           prompt: form.prompt,
-          resolution: form.size,
-          quantity: form.quantity,
+          aspect_ratio: form.size,
+          ...(inputReferenceUrls && { input_reference_urls: inputReferenceUrls }),
         },
       }
 

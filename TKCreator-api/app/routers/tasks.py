@@ -45,15 +45,14 @@ async def create_task(
             return task
             
         elif request.task_type == "image_model":
-            size = request.input_params.get("aspect_ratio", "1:1") 
-            
+            size = request.input_params.get("aspect_ratio", "1:1")
+
             task = await task_service.create_image_task(
                 user_id=current_user["id"],
                 prompt=request.input_params.get("prompt", ""),
                 model=request.model,
                 size=size,
-                input_reference_urls=request.input_params.get("input_reference_urls"),
-                async_mode=True
+                input_reference_urls=request.input_params.get("input_reference_urls")
             )
             return task
             
@@ -102,7 +101,7 @@ async def get_task(
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Get task status and result
+    Get task details and result
     """
     try:
         task = await task_service.get_task_status(task_id, current_user["id"])
@@ -117,4 +116,34 @@ async def get_task(
     except Exception as e:
         import logging
         logging.exception("Unexpected error in get_task")
+        raise HTTPException(status_code=500, detail="获取任务状态失败")
+
+@router.get("/{task_id}/status", response_model=dict)
+async def get_task_status_endpoint(
+    task_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Get task status for polling (used by frontend)
+    """
+    try:
+        task = await task_service.get_task_status(task_id, current_user["id"])
+        if not task:
+            raise HTTPException(status_code=404, detail="Task not found")
+
+        # Return simplified status response for polling
+        return {
+            "id": task.get("id"),
+            "status": task.get("status"),
+            "progress": task.get("progress", 0),
+            "output_urls": task.get("output_urls", []),
+            "error_message": task.get("error_message")
+        }
+    except HTTPException:
+        raise
+    except AppException:
+        raise
+    except Exception as e:
+        import logging
+        logging.exception("Unexpected error in get_task_status")
         raise HTTPException(status_code=500, detail="获取任务状态失败")

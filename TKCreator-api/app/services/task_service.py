@@ -62,31 +62,92 @@ class TaskService:
         response = supabase.table("video_tasks").insert(task_data).execute()
         return response.data[0]
 
-    async def create_image_task(self, user_id: str, prompt: str, model: str = "gemini-3-pro-image-preview", size: str = "1:1", input_reference_urls: Optional[List[str]] = None, async_mode: bool = False) -> Dict[str, Any]:
+    async def create_image_task(self, user_id: str, prompt: str, model: str = "nano-banana", size: str = "1:1", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Create an image generation task
+
+        Supported models:
+        - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
+        - Flux Kontext: flux-kontext-pro, flux-kontext-max
         """
         credits_cost = 2
-        
+
         try:
             ai_response = await ai_service.generate_image(
                 prompt=prompt,
                 model=model,
                 size=size,
-                input_reference_urls=input_reference_urls,
-                async_mode=async_mode
+                input_reference_urls=input_reference_urls
             )
-            
-            if async_mode:
-                external_task_id = ai_response.get("id")
-                status = ai_response.get("status", "pending")
-                output_urls = []
-            else:
-                external_task_id = ai_response.get("id", str(uuid.uuid4()))
-                status = "completed"
-                output_urls = [] 
-                # TODO: Extract URL from chat response
-                
+
+            # For chat completions format, response is synchronous
+            external_task_id = ai_response.get("id", str(uuid.uuid4()))
+            status = "completed"
+            output_urls = []
+
+            # Log the AI response for debugging
+            logger.info(f"[DEBUG] AI Response received: {str(ai_response)[:500]}")
+
+            # Try to extract and download image from response
+            if "choices" in ai_response and len(ai_response["choices"]) > 0:
+                choice = ai_response["choices"][0]
+                if "message" in choice:
+                    message = choice["message"]
+                    if "content" in message:
+                        # Check if content contains image URL or base64 data
+                        content = message["content"]
+
+                        # Case 1: URL from Tuzi API
+                        if isinstance(content, str) and content.startswith("http"):
+                            try:
+                                logger.info(f"[DEBUG] Image URL detected: {content}")
+                                # Download image from URL
+                                image_content = await ai_service.download_file(content)
+                                logger.info(f"[DEBUG] Image downloaded, size: {len(image_content)} bytes")
+                                # Save to local storage
+                                filename = f"{model}_{uuid.uuid4()[:8]}.png"
+                                local_url = await storage_service.save_file(image_content, filename, "image/png")
+                                output_urls = [local_url]
+                                logger.info(f"[SUCCESS] Image downloaded and saved locally: {local_url}")
+                            except Exception as e:
+                                logger.error(f"[ERROR] Failed to download/save image: {e}", exc_info=True)
+                                # Fallback to remote URL
+                                output_urls = [content]
+                                logger.warning(f"[FALLBACK] Using remote URL instead: {content}")
+
+                        # Case 2: Base64 data
+                        elif isinstance(content, str) and content.startswith("iVBORw0KGgo"):
+                            try:
+                                logger.info(f"[DEBUG] Base64 image detected, length: {len(content)}")
+                                # Decode base64 and save
+                                import base64
+                                image_data = base64.b64decode(content)
+                                filename = f"{model}_{uuid.uuid4()[:8]}.png"
+                                local_url = await storage_service.save_file(image_data, filename, "image/png")
+                                output_urls = [local_url]
+                                logger.info(f"[SUCCESS] Base64 image saved locally: {local_url}")
+                            except Exception as e:
+                                logger.error(f"[ERROR] Failed to save base64 image: {e}", exc_info=True)
+                                # Fallback to data URL
+                                output_urls = [f"data:image/png;base64,{content}"]
+                                logger.warning(f"[FALLBACK] Using data URL instead")
+
+                        # Case 3: Nested content structure (some APIs return this)
+                        elif isinstance(content, list):
+                            for item in content:
+                                if isinstance(item, dict) and "image_url" in item:
+                                    image_url = item["image_url"].get("url")
+                                    if image_url:
+                                        try:
+                                            image_content = await ai_service.download_file(image_url)
+                                            filename = f"{model}_{uuid.uuid4()[:8]}.png"
+                                            local_url = await storage_service.save_file(image_content, filename, "image/png")
+                                            output_urls.append(local_url)
+                                            logger.info(f"Image (nested) downloaded and saved: {local_url}")
+                                        except Exception as e:
+                                            logger.error(f"Failed to download nested image: {e}")
+                                            output_urls.append(image_url)
+
         except Exception as e:
             logger.error(f"Failed to call AI service: {e}")
             # Convert to user-friendly exception
@@ -100,14 +161,17 @@ class TaskService:
             "input_params": {
                 "prompt": prompt,
                 "size": size,
-                "input_reference_urls": input_reference_urls,
-                "async_mode": async_mode
+                "input_reference_urls": input_reference_urls
             },
             "credits_cost": credits_cost,
             "status": status,
             "external_task_id": external_task_id,
-            "metadata": ai_response
+            "metadata": ai_response,
+            "output_urls": output_urls  # Save local/remote image URLs
         }
+
+        logger.info(f"[DEBUG] Task created with output_urls: {output_urls}")
+        logger.info(f"[DEBUG] Full task_data keys: {list(task_data.keys())}")
         
         response = supabase.table("video_tasks").insert(task_data).execute()
         return response.data[0]

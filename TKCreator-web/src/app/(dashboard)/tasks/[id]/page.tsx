@@ -1,0 +1,331 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useRouter, useParams } from "next/navigation"
+import {
+  ArrowLeft,
+  Download,
+  Image as ImageIcon,
+  Loader2,
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  Calendar,
+  Hash,
+  Film,
+} from "lucide-react"
+import { Button, Card, CardContent } from "@/components/ui"
+import { tasksApi } from "@/lib/api"
+
+const statusConfig = {
+  pending: { label: "等待中", color: "text-warning", icon: Clock },
+  queued: { label: "排队中", color: "text-info", icon: Clock },
+  processing: { label: "处理中", color: "text-info", icon: Loader2 },
+  completed: { label: "已完成", color: "text-success", icon: CheckCircle },
+  failed: { label: "失败", color: "text-error", icon: AlertCircle },
+  cancelled: { label: "已取消", color: "text-foreground-muted", icon: AlertCircle },
+}
+
+export default function TaskDetailPage() {
+  const router = useRouter()
+  const params = useParams()
+  const taskId = params.id as string
+
+  const [task, setTask] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [polling, setPolling] = useState(false)
+
+  useEffect(() => {
+    const fetchTask = async () => {
+      try {
+        setLoading(true)
+        const data = await tasksApi.getTask(taskId)
+        setTask(data)
+
+        // Continue polling if task is still processing
+        if (data.status === "pending" || data.status === "queued" || data.status === "processing") {
+          setPolling(true)
+          setTimeout(() => {
+            fetchTask()
+          }, 2000) // Poll every 2 seconds
+        } else {
+          setPolling(false)
+        }
+      } catch (err: any) {
+        setError(err.message || "获取任务详情失败")
+        setPolling(false)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchTask()
+  }, [taskId])
+
+  const handleDownload = (url: string) => {
+    // Create a temporary link to trigger download
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `generated_image_${taskId}.png`
+    link.target = "_blank"
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  const handleDownloadAll = () => {
+    if (task?.output_urls && task.output_urls.length > 0) {
+      task.output_urls.forEach((url: string, index: number) => {
+        setTimeout(() => {
+          handleDownload(url)
+        }, index * 500) // Stagger downloads by 500ms
+      })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-8 h-8 animate-spin text-foreground-muted" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-2xl mx-auto mt-8">
+        <Card>
+          <CardContent className="pt-6 text-center">
+            <AlertCircle className="w-12 h-12 text-error mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">加载失败</h2>
+            <p className="text-foreground-muted mb-4">{error}</p>
+            <Button variant="outline" onClick={() => router.back()}>
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              返回
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (!task) {
+    return null
+  }
+
+  const statusInfo = statusConfig[task.status as keyof typeof statusConfig] || statusConfig.pending
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <Button variant="ghost" size="sm" onClick={() => router.back()}>
+          <ArrowLeft className="w-4 h-4" />
+        </Button>
+        <h1 className="text-2xl font-bold">任务详情</h1>
+        {polling && (
+          <span className="text-sm text-foreground-muted flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            正在更新...
+          </span>
+        )}
+      </div>
+
+      {/* Task Info */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Left: Task Details */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <statusInfo.icon className={`w-5 h-5 ${statusInfo.color}`} />
+                <span className={`font-semibold ${statusInfo.color}`}>
+                  {statusInfo.label}
+                </span>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <Hash className="w-4 h-4 text-foreground-muted" />
+                  <span className="text-foreground-muted">任务ID:</span>
+                  <span className="font-mono">{task.id.slice(0, 8)}...</span>
+                </div>
+
+                {task.model && (
+                  <div className="flex items-center gap-2">
+                    <Film className="w-4 h-4 text-foreground-muted" />
+                    <span className="text-foreground-muted">模型:</span>
+                    <span className="font-medium">{task.model}</span>
+                  </div>
+                )}
+
+                {task.task_type && (
+                  <div className="flex items-center gap-2">
+                    <Film className="w-4 h-4 text-foreground-muted" />
+                    <span className="text-foreground-muted">类型:</span>
+                    <span className="font-medium">
+                      {task.task_type === "video_model" ? "视频生成" : "图片生成"}
+                    </span>
+                  </div>
+                )}
+
+                {task.created_at && (
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-foreground-muted" />
+                    <span className="text-foreground-muted">创建时间:</span>
+                    <span>{new Date(task.created_at).toLocaleString("zh-CN")}</span>
+                  </div>
+                )}
+
+                {task.credits_cost && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-foreground-muted">积分消耗:</span>
+                    <span className="font-semibold">{task.credits_cost}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Input Params */}
+              {task.input_params && (
+                <div className="mt-4 pt-4 border-t border-border">
+                  <h3 className="font-semibold mb-2">生成参数</h3>
+                  <div className="space-y-2 text-sm">
+                    {task.input_params.prompt && (
+                      <div>
+                        <span className="text-foreground-muted">提示词:</span>
+                        <p className="mt-1 p-2 bg-surface rounded text-foreground">
+                          {task.input_params.prompt}
+                        </p>
+                      </div>
+                    )}
+                    {task.input_params.size && (
+                      <div>
+                        <span className="text-foreground-muted">尺寸:</span>
+                        <span className="ml-2">{task.input_params.size}</span>
+                      </div>
+                    )}
+                    {task.input_params.aspect_ratio && (
+                      <div>
+                        <span className="text-foreground-muted">比例:</span>
+                        <span className="ml-2">{task.input_params.aspect_ratio}</span>
+                      </div>
+                    )}
+                    {task.input_params.seconds && (
+                      <div>
+                        <span className="text-foreground-muted">时长:</span>
+                        <span className="ml-2">{task.input_params.seconds}秒</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Output */}
+            <div>
+              <h3 className="font-semibold mb-4">生成结果</h3>
+
+              {!task.output_urls || task.output_urls.length === 0 ? (
+                <div className="text-center py-12 border border-dashed border-border rounded-lg">
+                  <ImageIcon className="w-12 h-12 text-foreground-muted mx-auto mb-3" />
+                  <p className="text-foreground-muted mb-1">暂无生成结果</p>
+                  {polling && (
+                    <p className="text-sm text-foreground-muted">
+                      任务处理中，请稍后查看...
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Images Grid */}
+                  <div className="grid grid-cols-1 gap-4">
+                    {task.output_urls.map((url: string, index: number) => (
+                      <div key={index} className="space-y-2">
+                        <div className="relative group rounded-lg overflow-hidden border border-border bg-surface">
+                          {/* Image Preview */}
+                          <div className="aspect-square relative">
+                            <img
+                              src={url}
+                              alt={`Generated ${index + 1}`}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.src = "/placeholder.png"
+                              }}
+                            />
+                          </div>
+
+                          {/* Actions Overlay */}
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleDownload(url)}
+                            >
+                              <Download className="w-4 h-4 mr-2" />
+                              下载图片
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* URL Display */}
+                        <div className="text-xs">
+                          <p className="text-foreground-muted mb-1">图片链接:</p>
+                          <p className="font-mono text-xs break-all bg-surface p-2 rounded">
+                            {url}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Download All Button */}
+                  {task.output_urls.length > 1 && (
+                    <Button
+                      className="w-full"
+                      onClick={handleDownloadAll}
+                      variant="outline"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      下载全部图片 ({task.output_urls.length})
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Error Message */}
+          {task.error_message && (
+            <div className="mt-6 pt-6 border-t border-border">
+              <h3 className="font-semibold mb-2 text-error">错误信息</h3>
+              <p className="text-sm text-error bg-error/10 p-3 rounded">
+                {task.error_message}
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Progress Bar for Processing Tasks */}
+      {task.status === "processing" && task.progress !== undefined && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm">
+                <span>生成进度</span>
+                <span>{task.progress}%</span>
+              </div>
+              <div className="w-full bg-surface rounded-full h-2">
+                <div
+                  className="bg-primary-500 h-2 rounded-full transition-all"
+                  style={{ width: `${task.progress}%` }}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
