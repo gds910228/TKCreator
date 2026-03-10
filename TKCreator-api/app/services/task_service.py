@@ -6,6 +6,7 @@ from supabase import create_client, Client
 from app.config import settings
 from app.services.ai_generation_service import ai_service
 from app.services.storage_service import storage_service
+from app.core.exceptions import handle_ai_service_error, AIServiceException
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,9 @@ class TaskService:
             status = ai_response.get("status", "pending")
         except Exception as e:
             logger.error(f"Failed to call AI service: {e}")
-            raise e
+            # Convert to user-friendly exception
+            friendly_error = handle_ai_service_error(e)
+            raise friendly_error
 
         # 3. Create task in DB
         task_data = {
@@ -86,7 +89,9 @@ class TaskService:
                 
         except Exception as e:
             logger.error(f"Failed to call AI service: {e}")
-            raise e
+            # Convert to user-friendly exception
+            friendly_error = handle_ai_service_error(e)
+            raise friendly_error
 
         task_data = {
             "user_id": user_id,
