@@ -1,10 +1,34 @@
 import httpx
 import logging
 import asyncio
+import uuid
 from typing import Dict, Any, Optional, List
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+def encode_multipart_formdata(fields: Dict[str, Any]) -> tuple[bytes, str]:
+    """
+    Encode a multipart/form-data request body manually to match exact API requirements
+    Based on the Python example from Rabbit API documentation
+    """
+    boundary = str(uuid.uuid4())
+    lines = []
+
+    for key, value in fields.items():
+        lines.append(f'--{boundary}'.encode('utf-8'))
+        lines.append(f'Content-Disposition: form-data; name={key};'.encode('utf-8'))
+        lines.append('Content-Type: text/plain'.encode('utf-8'))
+        lines.append(b'')
+        lines.append(str(value).encode('utf-8'))
+
+    lines.append(f'--{boundary}--'.encode('utf-8'))
+    lines.append(b'')
+
+    body = b'\r\n'.join(lines)
+    content_type = f'multipart/form-data; boundary={boundary}'
+
+    return body, content_type
 
 class AIGenerationService:
     BASE_URL = "https://api.tu-zi.com"
@@ -25,7 +49,8 @@ class AIGenerationService:
         POST /v1/videos with multipart/form-data format
 
         Models:
-        - sora-2: requires 'seconds' parameter (supports 4, 8, 10, 12, 15 seconds)
+        - sora-2: requires 'seconds' parameter (supports 10, 15, 25 seconds for default group)
+        - sora-2-pro: requires 'seconds' parameter (supports 10, 15, 25 seconds)
         - sora-2-4s, sora-2-8s, sora-2-12s: fixed duration, no 'seconds' parameter needed
 
         Reference: https://tuzi-api.apifox.cn/359269497e0
@@ -35,30 +60,38 @@ class AIGenerationService:
         # Log parameters for debugging
         logger.info(f"[DEBUG] Generating video with model={model}, prompt={prompt[:50]}, seconds={seconds}, size={size}")
 
-        # Build multipart form data
-        data = {
+        # Build form data fields
+        fields = {
             "model": model,
             "prompt": prompt,
             "size": size
         }
 
-        # sora-2 requires seconds parameter; sora-2-4s/8s/12s do not
-        if model == "sora-2":
-            data["seconds"] = seconds
+        # sora-2 and sora-2-pro require seconds parameter; sora-2-4s/8s/12s do not
+        if model in ["sora-2", "sora-2-pro"]:
+            fields["seconds"] = seconds
 
         if input_reference_url:
-            data["input_reference"] = input_reference_url
+            fields["input_reference"] = input_reference_url
 
-        logger.info(f"[DEBUG] Sending form-data to API: {data}")
+        logger.info(f"[DEBUG] Request fields: {fields}")
 
         try:
+            # Manually encode multipart/form-data to match Rabbit API requirements
+            body, content_type = encode_multipart_formdata(fields)
+
+            logger.info(f"[DEBUG] Content-Type: {content_type}")
+            logger.info(f"[DEBUG] Body preview (first 500 chars): {body[:500]}")
+
+            headers = {
+                "Authorization": f"Bearer {settings.SORA2_API_KEY or settings.NANO_BANANA_API_KEY}",
+                "Content-Type": content_type
+            }
+
             # Create AsyncClient with explicit limits
             limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
             async with httpx.AsyncClient(timeout=60.0, limits=limits) as client:
-                # Use files parameter to force multipart/form-data encoding
-                # Convert dict to tuples for proper multipart encoding
-                multipart_data = [(key, (None, str(value))) for key, value in data.items()]
-                response = await client.post(url, headers=self.auth_header, files=multipart_data)
+                response = await client.post(url, headers=headers, content=body)
                 logger.info(f"[DEBUG] API Response status: {response.status_code}")
 
                 if response.status_code != 200:
