@@ -1,4 +1,4 @@
-import { ApiClient } from './client'
+import { apiClient } from './client'
 
 export interface Asset {
   id: string
@@ -15,20 +15,10 @@ export interface Asset {
   created_at: string
 }
 
-export interface UploadAssetResponse {
-  success: boolean
-  data: Asset
-}
-
-class AssetsApi {
-  private client: ApiClient
-
-  constructor() {
-    this.client = new ApiClient()
-  }
-
+export const assetsApi = {
+  // Upload asset
   async uploadAsset(formData: FormData): Promise<Asset> {
-    const response = await this.client.request<UploadAssetResponse>('/assets/upload', {
+    const response = await apiClient.request<{ data: Asset }>('/api/v1/assets/upload', {
       method: 'POST',
       body: formData,
       // Don't set Content-Type header, let browser set it with boundary
@@ -36,31 +26,35 @@ class AssetsApi {
     })
 
     return response.data
-  }
+  },
 
+  // Get all assets
   async getAssets(params?: {
     page?: number
     limit?: number
     asset_type?: string
   }): Promise<{ data: Asset[], total: number, page: number, limit: number }> {
-    return this.client.request('/assets', {
-      method: 'GET',
-      params
-    })
-  }
+    const searchParams = new URLSearchParams()
+    if (params?.page) searchParams.append('page', params.page.toString())
+    if (params?.limit) searchParams.append('limit', params.limit.toString())
+    if (params?.asset_type) searchParams.append('asset_type', params.asset_type)
 
+    const query = searchParams.toString()
+    return apiClient.get(`/api/v1/assets${query ? `?${query}` : ''}`)
+  },
+
+  // Get single asset
   async getAsset(assetId: string): Promise<Asset> {
-    const response = await this.client.request<{ data: Asset }>(`/assets/${assetId}`, {
+    const response = await apiClient.request<{ data: Asset }>(`/api/v1/assets/${assetId}`, {
       method: 'GET'
     })
     return response.data
-  }
+  },
 
+  // Delete asset
   async deleteAsset(assetId: string): Promise<{ success: boolean; message: string }> {
-    return this.client.request(`/assets/${assetId}`, {
+    return apiClient.request(`/api/v1/assets/${assetId}`, {
       method: 'DELETE'
     })
-  }
+  },
 }
-
-export const assetsApi = new AssetsApi()
