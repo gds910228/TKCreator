@@ -35,17 +35,17 @@ const models = [
 ]
 
 const durations = [
-  { id: "4", name: "4s 标清" },
-  { id: "8", name: "8s 标清" },
-  { id: "12", name: "12s 标清" },
+  { id: "10", name: "10s 高清" },
+  { id: "15", name: "15s 高清" },
+  { id: "25", name: "25s 标清" },
 ]
 
 // Credits cost mapping per model
 const CREDITS_COST: Record<string, Record<string, number>> = {
-  "sora-2": { "4": 8, "8": 15, "12": 20 },
-  "sora-2-pro": { "4": 10, "8": 18, "12": 25 },
-  "veo3": { "4": 5, "8": 10, "12": 15 },
-  "veo3.1": { "4": 6, "8": 12, "12": 18 },
+  "sora-2": { "10": 15, "15": 20, "25": 30 },
+  "sora-2-pro": { "10": 20, "15": 25, "25": 35 },
+  "veo3": { "10": 10, "15": 15, "25": 25 },
+  "veo3.1": { "10": 12, "15": 18, "25": 28 },
 }
 
 export default function VideoGeneratePage() {
@@ -61,7 +61,7 @@ export default function VideoGeneratePage() {
     imageUrl: "",
     prompt: "",
     aspectRatio: "9:16",
-    duration: "12",
+    duration: "10",
     quantity: 1,
   })
 
