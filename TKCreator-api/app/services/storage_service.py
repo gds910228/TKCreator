@@ -21,19 +21,15 @@ class StorageService:
         Returns the relative URL path
         """
         try:
-            # Generate unique filename if needed or use provided
-            # Here we use the provided filename but ensure uniqueness? 
-            # Or just overwrite? Better to use unique names or trust the caller.
-            # Let's assume the caller handles unique naming or we append UUID.
-            
-            # Actually, let's just use the filename provided, but safeguard against directory traversal
-            filename = os.path.basename(filename)
-            file_path = self.base_dir / filename
-            
+            # Generate unique filename to avoid conflicts
+            ext = os.path.splitext(filename)[1]
+            unique_filename = f"{uuid.uuid4()}{ext}"
+            file_path = self.base_dir / unique_filename
+
             async with aiofiles.open(file_path, 'wb') as f:
                 await f.write(file_content)
-            
-            return f"{self.public_url_prefix}/{filename}"
+
+            return f"{self.public_url_prefix}/{unique_filename}"
         except Exception as e:
             logger.error(f"Error saving file locally: {str(e)}")
             raise
