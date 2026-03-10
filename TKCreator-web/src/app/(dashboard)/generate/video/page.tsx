@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import {
   Sparkles,
@@ -11,6 +11,9 @@ import {
   ChevronUp,
   ChevronDown,
   AlertCircle,
+  X,
+  Upload,
+  Image as ImageIcon,
 } from "lucide-react"
 import {
   Button,
@@ -24,7 +27,7 @@ import {
   SelectItem,
   SelectValue,
 } from "@/components/ui"
-import { tasksApi, creditsApi, Task, CreateTaskRequest } from "@/lib/api"
+import { tasksApi, creditsApi, assetsApi, Task, CreateTaskRequest } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 const models = [
@@ -51,7 +54,9 @@ const CREDITS_COST: Record<string, Record<string, number>> = {
 export default function VideoGeneratePage() {
   const router = useRouter()
   const { token } = useAuthStore()
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
+  const [uploadingImage, setUploadingImage] = useState(false)
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
@@ -63,6 +68,16 @@ export default function VideoGeneratePage() {
     aspectRatio: "9:16",
     duration: "10",
     quantity: 1,
+  })
+
+  const [selectedImage, setSelectedImage] = useState<{
+    file: File | null
+    preview: string
+    url: string
+  }>({
+    file: null,
+    preview: "",
+    url: ""
   })
 
   // Load credits balance on mount
@@ -94,6 +109,74 @@ export default function VideoGeneratePage() {
   const calculateCredits = () => {
     const modelCost = CREDITS_COST[form.model]?.[form.duration] || 10
     return modelCost * form.quantity
+  }
+
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      setError('请选择图片文件')
+      return
+    }
+
+    // Validate file size (max 10MB)
+    if (file.size > 10 * 1024 * 1024) {
+      setError('图片大小不能超过10MB')
+      return
+    }
+
+    setError('')
+    setUploadingImage(true)
+
+    try {
+      // Create preview
+      const preview = URL.createObjectURL(file)
+      setSelectedImage({
+        file,
+        preview,
+        url: ''
+      })
+
+      // Upload to server
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('is_public', 'false')
+
+      const asset = await assetsApi.uploadAsset(formData)
+
+      // Update state with uploaded image URL
+      setSelectedImage({
+        file,
+        preview,
+        url: asset.file_url
+      })
+
+      setForm({ ...form, imageUrl: asset.file_url })
+    } catch (err: any) {
+      console.error('Failed to upload image:', err)
+      setError(err.message || '图片上传失败，请重试')
+      setSelectedImage({
+        file: null,
+        preview: '',
+        url: ''
+      })
+    } finally {
+      setUploadingImage(false)
+    }
+  }
+
+  const handleRemoveImage = () => {
+    setSelectedImage({
+      file: null,
+      preview: '',
+      url: ''
+    })
+    setForm({ ...form, imageUrl: '' })
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
   }
 
   const handleSubmit = async () => {
@@ -188,14 +271,69 @@ export default function VideoGeneratePage() {
 
               {/* Image Upload */}
               <div>
-                <label className="block text-sm font-medium mb-2">图片</label>
+                <label className="block text-sm font-medium mb-2">参考图片</label>
                 <p className="text-sm text-foreground-muted mb-2">
-                  可选择上传1张图片，禁止上传包含真人、版权侵权或其他违规内容的图片
+                  可选择上传1张图片作为参考，禁止上传包含真人、版权侵权或其他违规内容的图片
                 </p>
-                <Button variant="outline" className="w-full h-24">
-                  <Plus className="w-5 h-5 mr-2" />
-                  选择
-                </Button>
+
+                {selectedImage.preview ? (
+                  // Show uploaded image preview
+                  <div className="relative w-full h-40 border rounded-lg overflow-hidden">
+                    <img
+                      src={selectedImage.preview}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      onClick={handleRemoveImage}
+                      className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
+                      disabled={uploadingImage}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                    {uploadingImage && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <div className="text-white text-sm">上传中...</div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  // Show upload button
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageSelect}
+                      className="hidden"
+                      disabled={uploadingImage}
+                    />
+                    <Button
+                      variant="outline"
+                      className="w-full h-24"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingImage}
+                    >
+                      <div className="flex flex-col items-center gap-2">
+                        {uploadingImage ? (
+                          <>
+                            <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+                            <span className="text-sm">上传中...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-5 h-5" />
+                            <span className="text-sm">点击上传图片</span>
+                          </>
+                        )}
+                      </div>
+                    </Button>
+                  </>
+                )}
+
+                <p className="text-xs text-foreground-muted mt-2">
+                  支持 JPG、PNG、WEBP 格式，最大10MB
+                </p>
               </div>
 
               {/* Prompt */}
