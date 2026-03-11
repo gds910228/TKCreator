@@ -20,6 +20,7 @@ class TaskInputParams(BaseModel):
     size: Optional[str] = None
     input_reference_url: Optional[str] = None
     input_reference_urls: Optional[List[str]] = None
+    quantity: Optional[int] = None  # 添加生成数量参数
     # Add other fields as needed to match frontend
     duration: Optional[str] = None # frontend sends duration
     aspect_ratio: Optional[str] = None # frontend sends aspect_ratio

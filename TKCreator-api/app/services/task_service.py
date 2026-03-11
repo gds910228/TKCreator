@@ -62,7 +62,7 @@ class TaskService:
         response = supabase.table("video_tasks").insert(task_data).execute()
         return response.data[0]
 
-    async def create_image_task(self, user_id: str, prompt: str, model: str = "nano-banana", size: str = "1:1", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
+    async def create_image_task(self, user_id: str, prompt: str, model: str = "nano-banana", size: str = "1:1", quantity: int = 1, input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Create an image generation task
 
@@ -70,13 +70,26 @@ class TaskService:
         - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
         - Flux Kontext: flux-kontext-pro, flux-kontext-max
         """
-        credits_cost = 2
+        # 根据模型和生成数量计算积分
+        model_costs = {
+            "nano-banana": 2,
+            "nano-banana-pro": 3,
+            "nano-banana-pro-2k": 4,
+            "nano-banana-pro-4k": 5,
+            "flux-kontext-pro": 3,
+            "flux-kontext-max": 5,
+        }
+        base_cost = model_costs.get(model, 2)
+        credits_cost = base_cost * quantity  # 根据数量计算总积分
+
+        logger.info(f"[DEBUG] Image generation cost: {credits_cost} credits (base={base_cost} × quantity={quantity})")
 
         try:
             ai_response = await ai_service.generate_image(
                 prompt=prompt,
                 model=model,
                 size=size,
+                quantity=quantity,  # 添加quantity参数
                 input_reference_urls=input_reference_urls
             )
 

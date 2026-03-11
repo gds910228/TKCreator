@@ -105,7 +105,7 @@ class AIGenerationService:
                 logger.error(f"Response content: {e.response.text}")
             raise
 
-    async def generate_image(self, prompt: str, model: str = "nano-banana", size: str = "1:1", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
+    async def generate_image(self, prompt: str, model: str = "nano-banana", size: str = "1:1", quantity: int = 1, input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Generate image using supported models
 
@@ -144,7 +144,8 @@ class AIGenerationService:
             "model": model,
             "prompt": prompt,
             "size": size,
-            "response_format": "url"  # Request URL instead of base64
+            "response_format": "url",  # Request URL instead of base64
+            "n": quantity  # 添加生成数量参数（OpenAI格式）
         }
 
         # Add quality parameter for high-res models
@@ -155,16 +156,16 @@ class AIGenerationService:
         if input_reference_urls:
             # 清理base64字符串，移除data:image/xxx;base64,前缀
             cleaned_images = []
-            for img in input_reference_urls:
+            for idx, img in enumerate(input_reference_urls):
                 if isinstance(img, str) and img.startswith("data:image"):
                     # 提取纯base64数据
                     base64_data = img.split(",")[1]
                     cleaned_images.append(base64_data)
-                    logger.info(f"[DEBUG] Cleaned base64 image, length: {len(base64_data)}")
+                    logger.info(f"[DEBUG] Image {idx+1}: Base64, length={len(base64_data)}, preview={base64_data[:50]}...")
                 else:
                     # 可能是URL，直接使用
                     cleaned_images.append(img)
-                    logger.info(f"[DEBUG] Using image URL: {img[:100]}...")
+                    logger.info(f"[DEBUG] Image {idx+1}: URL, {img[:100]}...")
             payload["image"] = cleaned_images
 
         logger.info(f"[DEBUG] Image generation request:")
@@ -172,7 +173,10 @@ class AIGenerationService:
         logger.info(f"  Model: {model}")
         logger.info(f"  Prompt: {prompt[:100]}...")
         logger.info(f"  Size: {size}")
+        logger.info(f"  Quantity (n): {quantity}")
         logger.info(f"  Reference images: {len(input_reference_urls) if input_reference_urls else 0}")
+        if input_reference_urls:
+            logger.info(f"  Image array in payload: {len(payload.get('image', []))} images")
 
         # 计算请求大小（用于调试）
         import json

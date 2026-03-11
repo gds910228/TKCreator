@@ -135,6 +135,7 @@ export default function ImageGeneratePage() {
         input_params: {
           prompt: form.prompt,
           size: form.size,
+          quantity: form.quantity,  // 添加生成数量参数
           ...(uploadedImages.length > 0 && { input_reference_urls: uploadedImages }),
         },
       }

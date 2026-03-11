@@ -46,12 +46,14 @@ async def create_task(
             
         elif request.task_type == "image_model":
             size = request.input_params.get("aspect_ratio", "1:1")
+            quantity = request.input_params.get("quantity", 1)  # 获取生成数量
 
             task = await task_service.create_image_task(
                 user_id=current_user["id"],
                 prompt=request.input_params.get("prompt", ""),
                 model=request.model,
                 size=size,
+                quantity=quantity,  # 传递quantity参数
                 input_reference_urls=request.input_params.get("input_reference_urls")
             )
             return task
