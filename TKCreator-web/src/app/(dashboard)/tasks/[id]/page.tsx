@@ -67,44 +67,57 @@ export default function TaskDetailPage() {
     try {
       console.log(`[Download] Starting download for image ${index + 1}:`, url)
 
-      // 将URL转换为下载API URL
-      // 从 /uploads/xxx.png 转换为 /api/v1/downloads/images/xxx.png
-      let downloadUrl = url
-      if (url.includes('/uploads/')) {
-        const filename = url.split('/uploads/')[1]
-        downloadUrl = `/api/v1/downloads/images/${filename}`
-        console.log(`[Download] Converted to download API: ${downloadUrl}`)
-      }
+      // 判断是本地URL还是远程URL
+      const isLocalUrl = url.includes('/uploads/') || url.includes('/api/v1/downloads/')
 
-      // Fetch the image as blob with credentials
-      const response = await fetch(downloadUrl, {
-        credentials: 'include',  // 包含cookies
-        headers: {
-          'Accept': 'image/*'
+      if (isLocalUrl) {
+        // 本地URL：转换为下载API
+        let downloadUrl = url
+        if (url.includes('/uploads/')) {
+          const filename = url.split('/uploads/')[1]
+          downloadUrl = `/api/v1/downloads/images/${filename}`
+          console.log(`[Download] Converted to download API: ${downloadUrl}`)
         }
-      })
 
-      if (!response.ok) {
-        console.error(`[Download] Response not ok for image ${index + 1}:`, response.status, response.statusText)
-        throw new Error('下载失败')
+        // Fetch 本地图片（需要credentials）
+        const response = await fetch(downloadUrl, {
+          credentials: 'include',
+          headers: {
+            'Accept': 'image/*'
+          }
+        })
+
+        if (!response.ok) {
+          throw new Error('下载失败')
+        }
+
+        const blob = await response.blob()
+        const blobUrl = window.URL.createObjectURL(blob)
+
+        // 创建下载链接
+        const link = document.createElement("a")
+        link.href = blobUrl
+        link.download = `generated_image_${taskId}_${index + 1}.png`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        window.URL.revokeObjectURL(blobUrl)
+
+        console.log(`[Download] Success for image ${index + 1}`)
+      } else {
+        // 远程URL（兔子API）：直接创建<a>标签下载，不使用fetch
+        console.log(`[Download] Remote URL detected, using direct link`)
+
+        const link = document.createElement("a")
+        link.href = url
+        link.download = `generated_image_${taskId}_${index + 1}.png`
+        link.target = "_blank"  // 在新窗口打开
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+
+        console.log(`[Download] Initiated download for remote image ${index + 1}`)
       }
-
-      const blob = await response.blob()
-      const blobUrl = window.URL.createObjectURL(blob)
-
-      // 创建下载链接
-      const link = document.createElement("a")
-      link.href = blobUrl
-      // 使用索引生成唯一文件名
-      link.download = `generated_image_${taskId}_${index + 1}.png`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-
-      // Clean up blob URL
-      window.URL.revokeObjectURL(blobUrl)
-
-      console.log(`[Download] Success for image ${index + 1}`)
     } catch (error) {
       console.error(`[Download] Error for image ${index + 1}:`, error)
       // Fallback: open in new tab
