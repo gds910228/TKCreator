@@ -72,7 +72,7 @@ export default function ImageGeneratePage() {
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
-  const [uploadedImage, setUploadedImage] = useState<string | null>(null)
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]) // 改为数组，支持多张图片
 
   const [form, setForm] = useState({
     model: "nano-banana",
@@ -128,40 +128,14 @@ export default function ImageGeneratePage() {
 
     setLoading(true)
     try {
-      // Upload image if provided
-      let inputReferenceUrls: string[] | undefined = undefined
-      if (uploadedImage) {
-        try {
-          // Convert base64 to blob
-          const response = await fetch(uploadedImage)
-          const blob = await response.blob()
-          const file = new File([blob], 'reference.jpg', { type: 'image/jpeg' })
-
-          // Create FormData
-          const formData = new FormData()
-          formData.append('file', file)
-          formData.append('is_public', 'false')
-
-          // Upload asset
-          const asset = await assetsApi.uploadAsset(formData)
-          inputReferenceUrls = [asset.file_url]
-
-          console.log("Image uploaded successfully:", asset.file_url)
-        } catch (uploadErr: any) {
-          console.error("Failed to upload image:", uploadErr)
-          setError("图片上传失败: " + (uploadErr.message || "未知错误"))
-          setLoading(false)
-          return
-        }
-      }
-
+      // 直接传递base64图片数组给后端
       const taskData: CreateTaskRequest = {
         task_type: "image_model",
         model: form.model as any,
         input_params: {
           prompt: form.prompt,
-          aspect_ratio: form.size,
-          ...(inputReferenceUrls && { input_reference_urls: inputReferenceUrls }),
+          size: form.size,
+          ...(uploadedImages.length > 0 && { input_reference_urls: uploadedImages }),
         },
       }
 
@@ -194,8 +168,17 @@ export default function ImageGeneratePage() {
   }
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) {
+    const files = event.target.files
+    if (!files || files.length === 0) return
+
+    // 最多支持3张图片
+    if (uploadedImages.length + files.length > 3) {
+      setError('最多支持上传3张参考图片')
+      return
+    }
+
+    // 处理每个文件
+    Array.from(files).forEach((file) => {
       // 验证文件类型
       if (!file.type.startsWith('image/')) {
         setError('请选择图片文件')
@@ -206,18 +189,23 @@ export default function ImageGeneratePage() {
         setError('图片大小不能超过10MB')
         return
       }
-      // 创建预览URL
+
+      // 读取为base64
       const reader = new FileReader()
       reader.onloadend = () => {
-        setUploadedImage(reader.result as string)
+        const base64 = reader.result as string
+        setUploadedImages(prev => [...prev, base64])
         setError('')
       }
       reader.readAsDataURL(file)
-    }
+    })
+
+    // 清空input，允许重复选择同一文件
+    event.target.value = ''
   }
 
-  const handleRemoveImage = () => {
-    setUploadedImage(null)
+  const handleRemoveImage = (index: number) => {
+    setUploadedImages(prev => prev.filter((_, i) => i !== index))
   }
 
   const getTaskLabel = (task: Task) => {
@@ -274,9 +262,11 @@ export default function ImageGeneratePage() {
               <div>
                 <label className="block text-sm font-medium mb-2">参考图片 (可选)</label>
                 <p className="text-sm text-foreground-muted mb-2">
-                  上传参考图片进行图生图，支持 JPG、PNG 格式，最大 10MB
+                  上传参考图片进行图生图，支持 JPG、PNG 格式，最多3张，每张最大 10MB
                 </p>
-                {!uploadedImage ? (
+
+                {/* 上传区域 */}
+                {uploadedImages.length === 0 ? (
                   <div className="border-2 border-dashed border-border rounded-lg p-8 hover:border-primary-500 transition-colors">
                     <div className="flex flex-col items-center justify-center">
                       <Upload className="w-12 h-12 text-foreground-muted mb-3" />
@@ -284,13 +274,14 @@ export default function ImageGeneratePage() {
                         点击或拖拽图片到此处上传
                       </p>
                       <p className="text-xs text-foreground-muted mb-4">
-                        支持 JPG、PNG 格式
+                        支持 JPG、PNG 格式，最多3张
                       </p>
                       <div className="flex items-center gap-2">
                         <input
                           type="file"
                           className="hidden"
                           accept="image/jpeg,image/png,image/webp"
+                          multiple
                           onChange={handleImageUpload}
                         />
                         <Button
@@ -309,25 +300,55 @@ export default function ImageGeneratePage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="relative rounded-lg overflow-hidden border border-border">
-                    <img
-                      src={uploadedImage}
-                      alt="Uploaded preview"
-                      className="w-full h-48 object-cover"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white"
-                      onClick={handleRemoveImage}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-3">
-                      <p className="text-xs text-white/80">
-                        参考图片已上传
-                      </p>
+                  <div className="space-y-3">
+                    {/* 图片网格 */}
+                    <div className="grid grid-cols-3 gap-3">
+                      {uploadedImages.map((image, index) => (
+                        <div key={index} className="relative rounded-lg overflow-hidden border border-border group">
+                          <img
+                            src={image}
+                            alt={`Uploaded preview ${index + 1}`}
+                            className="w-full h-32 object-cover"
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="absolute top-1 right-1 bg-black/50 hover:bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={() => handleRemoveImage(index)}
+                          >
+                            <X className="w-3 h-3" />
+                          </Button>
+                          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-2 py-1">
+                            <p className="text-xs text-white/80">
+                              图片 {index + 1}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
                     </div>
+
+                    {/* 添加更多图片按钮 */}
+                    {uploadedImages.length < 3 && (
+                      <div
+                        className="border-2 border-dashed border-border rounded-lg p-4 hover:border-primary-500 transition-colors cursor-pointer"
+                        onClick={(e) => {
+                          const input = e.currentTarget.parentElement?.querySelector('input[type="file"]') as HTMLInputElement;
+                          input?.click();
+                        }}
+                      >
+                        <div className="flex items-center justify-center gap-2 text-foreground-muted">
+                          <Plus className="w-4 h-4" />
+                          <span className="text-sm">添加更多图片</span>
+                        </div>
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          onChange={handleImageUpload}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

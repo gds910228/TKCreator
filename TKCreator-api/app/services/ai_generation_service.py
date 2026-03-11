@@ -153,7 +153,19 @@ class AIGenerationService:
 
         # Add reference images (multiple support)
         if input_reference_urls:
-            payload["image"] = input_reference_urls
+            # 清理base64字符串，移除data:image/xxx;base64,前缀
+            cleaned_images = []
+            for img in input_reference_urls:
+                if isinstance(img, str) and img.startswith("data:image"):
+                    # 提取纯base64数据
+                    base64_data = img.split(",")[1]
+                    cleaned_images.append(base64_data)
+                    logger.info(f"[DEBUG] Cleaned base64 image, length: {len(base64_data)}")
+                else:
+                    # 可能是URL，直接使用
+                    cleaned_images.append(img)
+                    logger.info(f"[DEBUG] Using image URL: {img[:100]}...")
+            payload["image"] = cleaned_images
 
         logger.info(f"[DEBUG] Image generation request:")
         logger.info(f"  URL: {url}")
