@@ -45,8 +45,8 @@ app = FastAPI(
 # Allow all origins for development
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for development
-    allow_credentials=False,  # Must be False when using wildcard origins
+    allow_origins=["http://localhost:3000", "http://localhost:8010", "http://127.0.0.1:3000"],  # Specific origins when using credentials
+    allow_credentials=True,  # Allow credentials (cookies)
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
