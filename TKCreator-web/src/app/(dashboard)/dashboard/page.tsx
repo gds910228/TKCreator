@@ -117,6 +117,8 @@ export default function DashboardPage() {
 
     console.log(`[Download] Starting download for task with ${urls.length} image(s)`)
 
+    const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
+
     // 下载所有图片
     for (let index = 0; index < urls.length; index++) {
       try {
@@ -132,12 +134,12 @@ export default function DashboardPage() {
           // 本地URL：转换为下载API
           if (url.includes('/uploads/')) {
             const filename = url.split('/uploads/')[1]
-            downloadUrl = `/api/v1/downloads/images/${filename}`
+            downloadUrl = `${API_BASE}/downloads/images/${filename}`
             console.log(`[Download] Local URL, using download API: ${downloadUrl}`)
           }
         } else {
           // 远程URL（兔子API）：使用代理下载API
-          downloadUrl = `/api/v1/downloads/proxy?url=${encodeURIComponent(url)}`
+          downloadUrl = `${API_BASE}/downloads/proxy?url=${encodeURIComponent(url)}`
           console.log(`[Download] Remote URL, using proxy download API: ${downloadUrl}`)
         }
 
