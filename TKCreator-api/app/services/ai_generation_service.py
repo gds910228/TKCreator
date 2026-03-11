@@ -174,8 +174,14 @@ class AIGenerationService:
         logger.info(f"  Size: {size}")
         logger.info(f"  Reference images: {len(input_reference_urls) if input_reference_urls else 0}")
 
+        # 计算请求大小（用于调试）
+        import json
+        payload_size = len(json.dumps(payload))
+        logger.info(f"[DEBUG] Payload size: {payload_size / 1024 / 1024:.2f} MB")
+
         try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
+            # 增加超时时间到5分钟（300秒），支持大图片上传
+            async with httpx.AsyncClient(timeout=300.0) as client:
                 response = await client.post(url, headers=self.headers, json=payload)
                 logger.info(f"[DEBUG] Image generation API Response status: {response.status_code}")
 

@@ -167,7 +167,42 @@ export default function ImageGeneratePage() {
     window.open(url, '_blank')
   }
 
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // 图片压缩函数
+  const compressImage = (file: File, maxWidth: number = 1024, quality: number = 0.85): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.readAsDataURL(file)
+      reader.onload = (event) => {
+        const img = new Image()
+        img.src = event.target?.result as string
+        img.onload = () => {
+          // 计算压缩后的尺寸
+          let width = img.width
+          let height = img.height
+
+          if (width > maxWidth) {
+            height = (height * maxWidth) / width
+            width = maxWidth
+          }
+
+          // 创建canvas进行压缩
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const ctx = canvas.getContext('2d')
+          ctx?.drawImage(img, 0, 0, width, height)
+
+          // 转换为base64（JPEG格式）
+          const compressedBase64 = canvas.toDataURL('image/jpeg', quality)
+          resolve(compressedBase64)
+        }
+        img.onerror = (err) => reject(err)
+      }
+      reader.onerror = (err) => reject(err)
+    })
+  }
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files
     if (!files || files.length === 0) return
 
@@ -178,27 +213,41 @@ export default function ImageGeneratePage() {
     }
 
     // 处理每个文件
-    Array.from(files).forEach((file) => {
+    for (const file of Array.from(files)) {
       // 验证文件类型
       if (!file.type.startsWith('image/')) {
         setError('请选择图片文件')
         return
       }
-      // 验证文件大小 (最大10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        setError('图片大小不能超过10MB')
+      // 验证文件大小 (最大5MB，压缩后会更小)
+      if (file.size > 5 * 1024 * 1024) {
+        setError('图片大小不能超过5MB')
         return
       }
 
-      // 读取为base64
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        const base64 = reader.result as string
-        setUploadedImages(prev => [...prev, base64])
+      try {
+        // 压缩图片
+        console.log(`[Compress] Original size: ${(file.size / 1024).toFixed(2)} KB`)
+        const compressedBase64 = await compressImage(file, 1024, 0.85)
+
+        // 计算压缩后大小
+        const compressedSize = (compressedBase64.length * 3) / 4  // base64 approximate size
+        console.log(`[Compress] Compressed size: ${(compressedSize / 1024).toFixed(2)} KB`)
+        console.log(`[Compress] Compression ratio: ${((1 - compressedSize / file.size) * 100).toFixed(1)}%`)
+
+        // 检查压缩后大小（限制2MB）
+        if (compressedSize > 2 * 1024 * 1024) {
+          setError('图片压缩后仍然过大，请选择较小的图片')
+          return
+        }
+
+        setUploadedImages(prev => [...prev, compressedBase64])
         setError('')
+      } catch (err) {
+        console.error('Failed to compress image:', err)
+        setError('图片处理失败，请重试')
       }
-      reader.readAsDataURL(file)
-    })
+    }
 
     // 清空input，允许重复选择同一文件
     event.target.value = ''
@@ -262,7 +311,10 @@ export default function ImageGeneratePage() {
               <div>
                 <label className="block text-sm font-medium mb-2">参考图片 (可选)</label>
                 <p className="text-sm text-foreground-muted mb-2">
-                  上传参考图片进行图生图，支持 JPG、PNG 格式，最多3张，每张最大 10MB
+                  上传参考图片进行图生图，支持 JPG、PNG 格式，最多3张
+                </p>
+                <p className="text-xs text-foreground-muted mb-3">
+                  💡 图片会自动压缩（最大1024px），建议上传清晰图片，单张最大5MB
                 </p>
 
                 {/* 上传区域 */}
@@ -274,7 +326,7 @@ export default function ImageGeneratePage() {
                         点击或拖拽图片到此处上传
                       </p>
                       <p className="text-xs text-foreground-muted mb-4">
-                        支持 JPG、PNG 格式，最多3张
+                        支持 JPG、PNG 格式，最多3张，自动压缩
                       </p>
                       <div className="flex items-center gap-2">
                         <input
