@@ -80,73 +80,67 @@ class TaskService:
                 input_reference_urls=input_reference_urls
             )
 
-            # For chat completions format, response is synchronous
+            # Log COMPLETE AI response for debugging
+            logger.info(f"========================================")
+            logger.info(f"[TASK SERVICE - AI RESPONSE COMPLETE]")
+            logger.info(f"Type: {type(ai_response)}")
+            logger.info(f"Full Response: {ai_response}")
+            if isinstance(ai_response, dict):
+                logger.info(f"Response Keys: {list(ai_response.keys())}")
+                if 'choices' in ai_response:
+                    logger.info(f"Choices: {ai_response['choices']}")
+                if 'data' in ai_response:
+                    logger.info(f"Data field: {ai_response['data']}")
+            logger.info(f"========================================")
+
+            # For /v1/images/generations, response is synchronous with 'data' array
             external_task_id = ai_response.get("id", str(uuid.uuid4()))
             status = "completed"
             output_urls = []
 
-            # Log the AI response for debugging
-            logger.info(f"[DEBUG] AI Response received: {str(ai_response)[:500]}")
+            # PRIMARY FORMAT: Rabbit API /v1/images/generations response
+            # { "created": 1234567890, "data": [{ "url": "https://..." }] }
+            if "data" in ai_response and isinstance(ai_response["data"], list) and len(ai_response["data"]) > 0:
+                logger.info(f"[FOUND] Rabbit API 'data' array format with {len(ai_response['data'])} image(s)")
 
-            # Try to extract and download image from response
-            if "choices" in ai_response and len(ai_response["choices"]) > 0:
+                for idx, data_item in enumerate(ai_response["data"]):
+                    if isinstance(data_item, dict) and "url" in data_item:
+                        image_url = data_item["url"]
+                        logger.info(f"[FOUND] Image {idx+1} URL: {image_url}")
+
+                        try:
+                            # Download and save locally
+                            logger.info(f"[DOWNLOAD] Starting download for image {idx+1}...")
+                            image_content = await ai_service.download_file(image_url)
+                            logger.info(f"[SUCCESS] Image downloaded, size: {len(image_content)} bytes")
+
+                            # Save to local storage
+                            filename = f"{model}_{uuid.uuid4()[:8]}_{idx}.png"
+                            local_url = await storage_service.save_file(image_content, filename, "image/png")
+                            output_urls.append(local_url)
+                            logger.info(f"[SUCCESS] Image saved locally: {local_url}")
+                        except Exception as e:
+                            logger.error(f"[ERROR] Failed to download/save image {idx+1}: {e}", exc_info=True)
+                            # Fallback to remote URL
+                            output_urls.append(image_url)
+                            logger.warning(f"[FALLBACK] Using remote URL for image {idx+1}: {image_url}")
+
+            # LEGACY FORMAT: OpenAI Chat Completions format (for backward compatibility)
+            elif "choices" in ai_response and len(ai_response["choices"]) > 0:
+                logger.warning(f"[WARNING] Using legacy OpenAI format (should not happen with /v1/images/generations)")
                 choice = ai_response["choices"][0]
                 if "message" in choice:
                     message = choice["message"]
                     if "content" in message:
-                        # Check if content contains image URL or base64 data
                         content = message["content"]
-
-                        # Case 1: URL from Tuzi API
                         if isinstance(content, str) and content.startswith("http"):
-                            try:
-                                logger.info(f"[DEBUG] Image URL detected: {content}")
-                                # Download image from URL
-                                image_content = await ai_service.download_file(content)
-                                logger.info(f"[DEBUG] Image downloaded, size: {len(image_content)} bytes")
-                                # Save to local storage
-                                filename = f"{model}_{uuid.uuid4()[:8]}.png"
-                                local_url = await storage_service.save_file(image_content, filename, "image/png")
-                                output_urls = [local_url]
-                                logger.info(f"[SUCCESS] Image downloaded and saved locally: {local_url}")
-                            except Exception as e:
-                                logger.error(f"[ERROR] Failed to download/save image: {e}", exc_info=True)
-                                # Fallback to remote URL
-                                output_urls = [content]
-                                logger.warning(f"[FALLBACK] Using remote URL instead: {content}")
+                            output_urls.append(content)
 
-                        # Case 2: Base64 data
-                        elif isinstance(content, str) and content.startswith("iVBORw0KGgo"):
-                            try:
-                                logger.info(f"[DEBUG] Base64 image detected, length: {len(content)}")
-                                # Decode base64 and save
-                                import base64
-                                image_data = base64.b64decode(content)
-                                filename = f"{model}_{uuid.uuid4()[:8]}.png"
-                                local_url = await storage_service.save_file(image_data, filename, "image/png")
-                                output_urls = [local_url]
-                                logger.info(f"[SUCCESS] Base64 image saved locally: {local_url}")
-                            except Exception as e:
-                                logger.error(f"[ERROR] Failed to save base64 image: {e}", exc_info=True)
-                                # Fallback to data URL
-                                output_urls = [f"data:image/png;base64,{content}"]
-                                logger.warning(f"[FALLBACK] Using data URL instead")
-
-                        # Case 3: Nested content structure (some APIs return this)
-                        elif isinstance(content, list):
-                            for item in content:
-                                if isinstance(item, dict) and "image_url" in item:
-                                    image_url = item["image_url"].get("url")
-                                    if image_url:
-                                        try:
-                                            image_content = await ai_service.download_file(image_url)
-                                            filename = f"{model}_{uuid.uuid4()[:8]}.png"
-                                            local_url = await storage_service.save_file(image_content, filename, "image/png")
-                                            output_urls.append(local_url)
-                                            logger.info(f"Image (nested) downloaded and saved: {local_url}")
-                                        except Exception as e:
-                                            logger.error(f"Failed to download nested image: {e}")
-                                            output_urls.append(image_url)
+            # If no URLs found, error
+            if not output_urls:
+                logger.error(f"[ERROR] No image URLs found in response!")
+                logger.error(f"[ERROR] Available keys: {list(ai_response.keys()) if isinstance(ai_response, dict) else 'N/A'}")
+                logger.error(f"[ERROR] Full response: {ai_response}")
 
         except Exception as e:
             logger.error(f"Failed to call AI service: {e}")

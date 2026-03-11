@@ -113,37 +113,54 @@ class AIGenerationService:
         - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
         - Flux Kontext: flux-kontext-pro, flux-kontext-max
 
-        Uses POST /v1/chat/completions for all image generation
+        Uses POST /v1/images/generations (CORRECT ENDPOINT)
 
         Reference: https://tuzi-api.apifox.cn/343646955e0
-        """
-        url = f"{self.BASE_URL}/v1/chat/completions"
 
-        messages = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt}
-                ]
-            }
-        ]
-
-        if input_reference_urls:
-            for img_url in input_reference_urls:
-                messages[0]["content"].append({
-                    "type": "image_url",
-                    "image_url": {"url": img_url}
-                })
-
-        payload = {
-            "model": model,
-            "stream": False,
-            "messages": messages
+        Request format:
+        {
+            "model": "nano-banana",
+            "prompt": "a beautiful cat",
+            "image": ["url1", "url2"],  // Optional: multiple reference images
+            "size": "1:1",
+            "quality": "standard",      // Optional: standard, 4k
+            "response_format": "url"    // Optional: url, b64_json
         }
 
-        # Add size parameter for models that support it
-        if model.startswith("nano-banana") or model.startswith("flux-kontext"):
-            payload["size"] = size
+        Response format:
+        {
+            "created": 1234567890,
+            "data": [
+                {
+                    "url": "https://..."
+                }
+            ]
+        }
+        """
+        url = f"{self.BASE_URL}/v1/images/generations"
+
+        # Build payload according to Rabbit API documentation
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "size": size,
+            "response_format": "url"  # Request URL instead of base64
+        }
+
+        # Add quality parameter for high-res models
+        if model.endswith("pro-2k") or model.endswith("pro-4k") or model.endswith("max"):
+            payload["quality"] = "4k"
+
+        # Add reference images (multiple support)
+        if input_reference_urls:
+            payload["image"] = input_reference_urls
+
+        logger.info(f"[DEBUG] Image generation request:")
+        logger.info(f"  URL: {url}")
+        logger.info(f"  Model: {model}")
+        logger.info(f"  Prompt: {prompt[:100]}...")
+        logger.info(f"  Size: {size}")
+        logger.info(f"  Reference images: {len(input_reference_urls) if input_reference_urls else 0}")
 
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
@@ -154,7 +171,21 @@ class AIGenerationService:
                     logger.error(f"[DEBUG] API Response content: {response.text}")
 
                 response.raise_for_status()
-                return response.json()
+
+                # Parse JSON response
+                result = response.json()
+
+                # Print COMPLETE response for debugging
+                logger.info(f"========================================")
+                logger.info(f"[RABBIT API COMPLETE RESPONSE]")
+                logger.info(f"Model: {model}")
+                logger.info(f"Full Response: {result}")
+                logger.info(f"Response Keys: {list(result.keys()) if isinstance(result, dict) else 'Not a dict'}")
+                if "data" in result and len(result["data"]) > 0:
+                    logger.info(f"First data item: {result['data'][0]}")
+                logger.info(f"========================================")
+
+                return result
         except httpx.HTTPError as e:
             logger.error(f"Error generating image: {str(e)}")
             if hasattr(e, 'response') and e.response:
