@@ -105,9 +105,9 @@ class AIGenerationService:
                 logger.error(f"Response content: {e.response.text}")
             raise
 
-    async def generate_image(self, prompt: str, model: str = "nano-banana", size: str = "1:1", quantity: int = 1, input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
+    async def generate_image(self, prompt: str, model: str = "nano-banana", size: str = "1:1", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
-        Generate image using supported models
+        Generate single image using supported models
 
         Supported models:
         - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
@@ -136,6 +136,9 @@ class AIGenerationService:
                 }
             ]
         }
+
+        Note: Rabbit API doesn't support quantity parameter.
+        To generate multiple images, call this method multiple times concurrently.
         """
         url = f"{self.BASE_URL}/v1/images/generations"
 
@@ -144,8 +147,7 @@ class AIGenerationService:
             "model": model,
             "prompt": prompt,
             "size": size,
-            "response_format": "url",  # Request URL instead of base64
-            "n": quantity  # 添加生成数量参数（OpenAI格式）
+            "response_format": "url"  # Request URL instead of base64
         }
 
         # Add quality parameter for high-res models
@@ -173,7 +175,6 @@ class AIGenerationService:
         logger.info(f"  Model: {model}")
         logger.info(f"  Prompt: {prompt[:100]}...")
         logger.info(f"  Size: {size}")
-        logger.info(f"  Quantity (n): {quantity}")
         logger.info(f"  Reference images: {len(input_reference_urls) if input_reference_urls else 0}")
         if input_reference_urls:
             logger.info(f"  Image array in payload: {len(payload.get('image', []))} images")

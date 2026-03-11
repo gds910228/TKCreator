@@ -69,6 +69,9 @@ class TaskService:
         Supported models:
         - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
         - Flux Kontext: flux-kontext-pro, flux-kontext-max
+
+        Note: Rabbit API doesn't support quantity parameter.
+        We make concurrent requests to generate multiple images.
         """
         # 根据模型和生成数量计算积分
         model_costs = {
@@ -82,78 +85,79 @@ class TaskService:
         base_cost = model_costs.get(model, 2)
         credits_cost = base_cost * quantity  # 根据数量计算总积分
 
-        logger.info(f"[DEBUG] Image generation cost: {credits_cost} credits (base={base_cost} × quantity={quantity})")
+        logger.info(f"[DEBUG] Image generation: quantity={quantity}, cost={base_cost}×{quantity}={credits_cost}")
 
         try:
-            ai_response = await ai_service.generate_image(
-                prompt=prompt,
-                model=model,
-                size=size,
-                quantity=quantity,  # 添加quantity参数
-                input_reference_urls=input_reference_urls
-            )
+            # 并发调用多次API生成多张图片
+            import asyncio
+            tasks = []
+            for i in range(quantity):
+                task = ai_service.generate_image(
+                    prompt=prompt,
+                    model=model,
+                    size=size,
+                    input_reference_urls=input_reference_urls
+                )
+                tasks.append(task)
 
-            # Log COMPLETE AI response for debugging
-            logger.info(f"========================================")
-            logger.info(f"[TASK SERVICE - AI RESPONSE COMPLETE]")
-            logger.info(f"Type: {type(ai_response)}")
-            logger.info(f"Full Response: {ai_response}")
-            if isinstance(ai_response, dict):
-                logger.info(f"Response Keys: {list(ai_response.keys())}")
-                if 'choices' in ai_response:
-                    logger.info(f"Choices: {ai_response['choices']}")
-                if 'data' in ai_response:
-                    logger.info(f"Data field: {ai_response['data']}")
-            logger.info(f"========================================")
+            # 并发执行所有请求
+            logger.info(f"[DEBUG] Starting {quantity} concurrent image generation requests...")
+            ai_responses = await asyncio.gather(*tasks, return_exceptions=True)
+            logger.info(f"[DEBUG] All requests completed. Responses: {len(ai_responses)}")
 
-            # For /v1/images/generations, response is synchronous with 'data' array
-            external_task_id = ai_response.get("id", str(uuid.uuid4()))
-            status = "completed"
+            # 收集所有成功的响应中的图片URL
             output_urls = []
+            for idx, response in enumerate(ai_responses):
+                if isinstance(response, Exception):
+                    logger.error(f"[ERROR] Request {idx+1} failed: {response}")
+                    continue
 
-            # PRIMARY FORMAT: Rabbit API /v1/images/generations response
-            # { "created": 1234567890, "data": [{ "url": "https://..." }] }
-            if "data" in ai_response and isinstance(ai_response["data"], list) and len(ai_response["data"]) > 0:
-                logger.info(f"[FOUND] Rabbit API 'data' array format with {len(ai_response['data'])} image(s)")
+                logger.info(f"========================================")
+                logger.info(f"[RABBIT API COMPLETE RESPONSE - Image {idx+1}]")
+                logger.info(f"Full Response: {response}")
+                if isinstance(response, dict):
+                    logger.info(f"Response Keys: {list(response.keys())}")
+                    if "data" in response and len(response["data"]) > 0:
+                        logger.info(f"Data items: {len(response['data'])}")
+                        logger.info(f"First data item: {response['data'][0]}")
+                logger.info(f"========================================")
 
-                for idx, data_item in enumerate(ai_response["data"]):
-                    if isinstance(data_item, dict) and "url" in data_item:
-                        image_url = data_item["url"]
-                        logger.info(f"[FOUND] Image {idx+1} URL: {image_url}")
+                # 提取图片URL
+                if isinstance(response, dict) and "data" in response and isinstance(response["data"], list) and len(response["data"]) > 0:
+                    for data_item in response["data"]:
+                        if isinstance(data_item, dict) and "url" in data_item:
+                            image_url = data_item["url"]
+                            logger.info(f"[FOUND] Image {idx+1} URL: {image_url}")
 
-                        try:
-                            # Download and save locally
-                            logger.info(f"[DOWNLOAD] Starting download for image {idx+1}...")
-                            image_content = await ai_service.download_file(image_url)
-                            logger.info(f"[SUCCESS] Image downloaded, size: {len(image_content)} bytes")
+                            try:
+                                # 下载并保存到本地
+                                logger.info(f"[DOWNLOAD] Starting download for image {idx+1}...")
+                                image_content = await ai_service.download_file(image_url)
+                                logger.info(f"[SUCCESS] Image downloaded, size: {len(image_content)} bytes")
 
-                            # Save to local storage
-                            filename = f"{model}_{uuid.uuid4()[:8]}_{idx}.png"
-                            local_url = await storage_service.save_file(image_content, filename, "image/png")
-                            output_urls.append(local_url)
-                            logger.info(f"[SUCCESS] Image saved locally: {local_url}")
-                        except Exception as e:
-                            logger.error(f"[ERROR] Failed to download/save image {idx+1}: {e}", exc_info=True)
-                            # Fallback to remote URL
-                            output_urls.append(image_url)
-                            logger.warning(f"[FALLBACK] Using remote URL for image {idx+1}: {image_url}")
+                                # 保存到本地存储
+                                filename = f"{model}_{uuid.uuid4()[:8]}_{idx}.png"
+                                local_url = await storage_service.save_file(image_content, filename, "image/png")
+                                output_urls.append(local_url)
+                                logger.info(f"[SUCCESS] Image saved locally: {local_url}")
+                            except Exception as e:
+                                logger.error(f"[ERROR] Failed to download/save image {idx+1}: {e}", exc_info=True)
+                                # Fallback to remote URL
+                                output_urls.append(image_url)
+                                logger.warning(f"[FALLBACK] Using remote URL for image {idx+1}")
 
-            # LEGACY FORMAT: OpenAI Chat Completions format (for backward compatibility)
-            elif "choices" in ai_response and len(ai_response["choices"]) > 0:
-                logger.warning(f"[WARNING] Using legacy OpenAI format (should not happen with /v1/images/generations)")
-                choice = ai_response["choices"][0]
-                if "message" in choice:
-                    message = choice["message"]
-                    if "content" in message:
-                        content = message["content"]
-                        if isinstance(content, str) and content.startswith("http"):
-                            output_urls.append(content)
-
-            # If no URLs found, error
             if not output_urls:
-                logger.error(f"[ERROR] No image URLs found in response!")
-                logger.error(f"[ERROR] Available keys: {list(ai_response.keys()) if isinstance(ai_response, dict) else 'N/A'}")
-                logger.error(f"[ERROR] Full response: {ai_response}")
+                raise Exception("所有图片生成请求都失败了")
+
+            logger.info(f"[DEBUG] Total images generated: {len(output_urls)}")
+
+            # 使用第一个响应的ID作为external_task_id
+            first_response = ai_responses[0]
+            if isinstance(first_response, dict):
+                external_task_id = first_response.get("id", str(uuid.uuid4()))
+            else:
+                external_task_id = str(uuid.uuid4())
+            status = "completed"
 
         except Exception as e:
             logger.error(f"Failed to call AI service: {e}")
@@ -168,18 +172,19 @@ class TaskService:
             "input_params": {
                 "prompt": prompt,
                 "size": size,
+                "quantity": quantity,
                 "input_reference_urls": input_reference_urls
             },
             "credits_cost": credits_cost,
             "status": status,
             "external_task_id": external_task_id,
-            "metadata": ai_response,
+            "metadata": {"responses": ai_responses},  # 保存所有响应
             "output_urls": output_urls  # Save local/remote image URLs
         }
 
         logger.info(f"[DEBUG] Task created with output_urls: {output_urls}")
-        logger.info(f"[DEBUG] Full task_data keys: {list(task_data.keys())}")
-        
+        logger.info(f"[DEBUG] Total images: {len(output_urls)}")
+
         response = supabase.table("video_tasks").insert(task_data).execute()
         return response.data[0]
 
