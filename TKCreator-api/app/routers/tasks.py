@@ -45,8 +45,12 @@ async def create_task(
             return task
             
         elif request.task_type == "image_model":
-            size = request.input_params.get("aspect_ratio", "1:1")
+            size = request.input_params.get("size", "1:1")  # 修复：使用size而不是aspect_ratio
             quantity = request.input_params.get("quantity", 1)  # 获取生成数量
+
+            # 调试日志：打印接收到的参数
+            print(f"[DEBUG] Image task - size: {size}, quantity: {quantity}", file=sys.stderr)
+            print(f"[DEBUG] All input_params: {request.input_params}", file=sys.stderr)
 
             task = await task_service.create_image_task(
                 user_id=current_user["id"],
