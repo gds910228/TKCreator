@@ -107,8 +107,30 @@ export default function DashboardPage() {
   }
 
   // Download task result
-  const handleDownload = (url: string) => {
-    window.open(url, '_blank')
+  const handleDownload = async (url: string) => {
+    try {
+      // Fetch the image as blob
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('下载失败')
+
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+
+      // Create a temporary link to trigger download
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = `generated_image_${Date.now()}.png`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+
+      // Clean up blob URL
+      window.URL.revokeObjectURL(blobUrl)
+    } catch (error) {
+      console.error('下载失败:', error)
+      // Fallback: open in new tab
+      window.open(url, '_blank')
+    }
   }
 
   // Get task label
@@ -199,10 +221,14 @@ export default function DashboardPage() {
           ) : (
             <div className="space-y-4">
               {tasks.map((task) => (
-                <div
+                <Link
                   key={task.id}
-                  className="flex items-center gap-4 p-4 rounded-lg bg-surface-active/50 hover:bg-surface-active transition-colors"
+                  href={`/tasks/${task.id}`}
+                  className="block"
                 >
+                  <div
+                    className="flex items-center gap-4 p-4 rounded-lg bg-surface-active/50 hover:bg-surface-active transition-colors cursor-pointer"
+                  >
                   {/* Status Icon */}
                   <div
                     className={`w-10 h-10 rounded-lg flex items-center justify-center ${
@@ -266,9 +292,16 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     {task.status === "completed" && task.output_urls && task.output_urls.length > 0 && (
-                      <Button size="sm" variant="outline" onClick={() => handleDownload(task.output_urls![0])}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDownload(task.output_urls![0])
+                        }}
+                      >
                         <Download className="w-4 h-4 mr-2" />
                         下载
                       </Button>
@@ -278,7 +311,10 @@ export default function DashboardPage() {
                         size="sm"
                         variant="ghost"
                         className="text-error hover:text-error"
-                        onClick={() => handleCancelTask(task.id)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleCancelTask(task.id)
+                        }}
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
                         取消
@@ -286,6 +322,7 @@ export default function DashboardPage() {
                     )}
                   </div>
                 </div>
+                </Link>
               ))}
             </div>
           )}

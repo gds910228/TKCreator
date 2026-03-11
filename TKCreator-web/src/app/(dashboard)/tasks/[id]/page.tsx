@@ -63,24 +63,39 @@ export default function TaskDetailPage() {
     fetchTask()
   }, [taskId])
 
-  const handleDownload = (url: string) => {
-    // Create a temporary link to trigger download
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `generated_image_${taskId}.png`
-    link.target = "_blank"
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  const handleDownload = async (url: string) => {
+    try {
+      // Fetch the image as blob
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('下载失败')
+
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+
+      // Create a temporary link to trigger download
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = `generated_image_${taskId}.png`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+
+      // Clean up blob URL
+      window.URL.revokeObjectURL(blobUrl)
+    } catch (error) {
+      console.error('下载失败:', error)
+      // Fallback: open in new tab
+      window.open(url, '_blank')
+    }
   }
 
-  const handleDownloadAll = () => {
+  const handleDownloadAll = async () => {
     if (task?.output_urls && task.output_urls.length > 0) {
-      task.output_urls.forEach((url: string, index: number) => {
-        setTimeout(() => {
-          handleDownload(url)
-        }, index * 500) // Stagger downloads by 500ms
-      })
+      // Download all images with staggered delay
+      for (let index = 0; index < task.output_urls.length; index++) {
+        await new Promise(resolve => setTimeout(resolve, 500)) // Wait 500ms between downloads
+        await handleDownload(task.output_urls[index])
+      }
     }
   }
 
