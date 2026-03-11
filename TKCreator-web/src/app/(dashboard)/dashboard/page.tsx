@@ -109,9 +109,20 @@ export default function DashboardPage() {
   // Download task result
   const handleDownload = async (url: string) => {
     try {
-      // Fetch the image as blob
-      const response = await fetch(url)
-      if (!response.ok) throw new Error('下载失败')
+      console.log('[Download] Starting download:', url)
+
+      // Fetch the image as blob with credentials
+      const response = await fetch(url, {
+        credentials: 'include',  // 包含cookies
+        headers: {
+          'Accept': 'image/*'
+        }
+      })
+
+      if (!response.ok) {
+        console.error('[Download] Response not ok:', response.status, response.statusText)
+        throw new Error('下载失败')
+      }
 
       const blob = await response.blob()
       const blobUrl = window.URL.createObjectURL(blob)
@@ -126,9 +137,12 @@ export default function DashboardPage() {
 
       // Clean up blob URL
       window.URL.revokeObjectURL(blobUrl)
+
+      console.log('[Download] Success')
     } catch (error) {
-      console.error('下载失败:', error)
-      // Fallback: open in new tab
+      console.error('[Download] Error:', error)
+      // Fallback: open in new tab (but this might trigger auth)
+      console.warn('[Download] Falling back to window.open')
       window.open(url, '_blank')
     }
   }

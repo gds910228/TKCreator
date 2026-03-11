@@ -63,11 +63,22 @@ export default function TaskDetailPage() {
     fetchTask()
   }, [taskId])
 
-  const handleDownload = async (url: string) => {
+  const handleDownload = async (url: string, index: number = 0) => {
     try {
-      // Fetch the image as blob
-      const response = await fetch(url)
-      if (!response.ok) throw new Error('下载失败')
+      console.log(`[Download] Starting download for image ${index + 1}:`, url)
+
+      // Fetch the image as blob with credentials
+      const response = await fetch(url, {
+        credentials: 'include',  // 包含cookies
+        headers: {
+          'Accept': 'image/*'
+        }
+      })
+
+      if (!response.ok) {
+        console.error(`[Download] Response not ok for image ${index + 1}:`, response.status, response.statusText)
+        throw new Error('下载失败')
+      }
 
       const blob = await response.blob()
       const blobUrl = window.URL.createObjectURL(blob)
@@ -75,16 +86,20 @@ export default function TaskDetailPage() {
       // Create a temporary link to trigger download
       const link = document.createElement("a")
       link.href = blobUrl
-      link.download = `generated_image_${taskId}.png`
+      // 使用索引生成唯一文件名
+      link.download = `generated_image_${taskId}_${index + 1}.png`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
 
       // Clean up blob URL
       window.URL.revokeObjectURL(blobUrl)
+
+      console.log(`[Download] Success for image ${index + 1}`)
     } catch (error) {
-      console.error('下载失败:', error)
+      console.error(`[Download] Error for image ${index + 1}:`, error)
       // Fallback: open in new tab
+      console.warn(`[Download] Falling back to window.open for image ${index + 1}`)
       window.open(url, '_blank')
     }
   }
@@ -94,7 +109,7 @@ export default function TaskDetailPage() {
       // Download all images with staggered delay
       for (let index = 0; index < task.output_urls.length; index++) {
         await new Promise(resolve => setTimeout(resolve, 500)) // Wait 500ms between downloads
-        await handleDownload(task.output_urls[index])
+        await handleDownload(task.output_urls[index], index)  // 传递索引
       }
     }
   }
@@ -275,7 +290,7 @@ export default function TaskDetailPage() {
                             <Button
                               size="sm"
                               variant="secondary"
-                              onClick={() => handleDownload(url)}
+                              onClick={() => handleDownload(url, index)}  // 传递索引
                             >
                               <Download className="w-4 h-4 mr-2" />
                               下载图片
