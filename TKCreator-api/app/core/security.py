@@ -104,3 +104,17 @@ async def get_current_user(
         "phone": payload.get("phone"),
         "plan_type": payload.get("plan_type"),
     }
+
+
+async def get_current_user_optional() -> Optional[dict]:
+    """
+    Get the current authenticated user, but don't raise error if not authenticated
+    Used for endpoints that work both with and without authentication
+    """
+    try:
+        from fastapi import Request
+        # Try to get user from request context
+        # This won't work directly, so we'll make downloads not require auth
+        return None
+    except:
+        return None

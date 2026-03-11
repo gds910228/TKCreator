@@ -106,45 +106,69 @@ export default function DashboardPage() {
     }
   }
 
-  // Download task result
-  const handleDownload = async (url: string) => {
-    try {
-      console.log('[Download] Starting download:', url)
+  // Download task result - 支持单张或多张图片
+  const handleDownload = async (task: Task) => {
+    const urls = task.output_urls || []
 
-      // Fetch the image as blob with credentials
-      const response = await fetch(url, {
-        credentials: 'include',  // 包含cookies
-        headers: {
-          'Accept': 'image/*'
-        }
-      })
-
-      if (!response.ok) {
-        console.error('[Download] Response not ok:', response.status, response.statusText)
-        throw new Error('下载失败')
-      }
-
-      const blob = await response.blob()
-      const blobUrl = window.URL.createObjectURL(blob)
-
-      // Create a temporary link to trigger download
-      const link = document.createElement("a")
-      link.href = blobUrl
-      link.download = `generated_image_${Date.now()}.png`
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-
-      // Clean up blob URL
-      window.URL.revokeObjectURL(blobUrl)
-
-      console.log('[Download] Success')
-    } catch (error) {
-      console.error('[Download] Error:', error)
-      // Fallback: open in new tab (but this might trigger auth)
-      console.warn('[Download] Falling back to window.open')
-      window.open(url, '_blank')
+    if (urls.length === 0) {
+      console.warn('[Download] No images to download')
+      return
     }
+
+    console.log(`[Download] Starting download for task with ${urls.length} image(s)`)
+
+    // 下载所有图片
+    for (let index = 0; index < urls.length; index++) {
+      try {
+        const url = urls[index]
+        console.log(`[Download] Downloading image ${index + 1}/${urls.length}:`, url)
+
+        // 将URL转换为下载API URL
+        let downloadUrl = url
+        if (url.includes('/uploads/')) {
+          const filename = url.split('/uploads/')[1]
+          downloadUrl = `/api/v1/downloads/images/${filename}`
+        }
+
+        // Fetch the image as blob
+        const response = await fetch(downloadUrl, {
+          credentials: 'include',
+          headers: {
+            'Accept': 'image/*'
+          }
+        })
+
+        if (!response.ok) {
+          console.error(`[Download] Failed for image ${index + 1}:`, response.status)
+          continue
+        }
+
+        const blob = await response.blob()
+        const blobUrl = window.URL.createObjectURL(blob)
+
+        // 创建下载链接
+        const link = document.createElement("a")
+        link.href = blobUrl
+        link.download = `generated_image_${task.id}_${index + 1}.png`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+
+        // Clean up blob URL
+        window.URL.revokeObjectURL(blobUrl)
+
+        console.log(`[Download] Success for image ${index + 1}`)
+
+        // 等待500ms再下载下一张
+        if (index < urls.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 500))
+        }
+      } catch (error) {
+        console.error(`[Download] Error for image ${index + 1}:`, error)
+      }
+    }
+
+    console.log(`[Download] Completed downloading ${urls.length} image(s)`)
   }
 
   // Get task label
@@ -313,11 +337,11 @@ export default function DashboardPage() {
                         variant="outline"
                         onClick={(e) => {
                           e.stopPropagation()
-                          handleDownload(task.output_urls![0])
+                          handleDownload(task)  // 传递整个task对象
                         }}
                       >
                         <Download className="w-4 h-4 mr-2" />
-                        下载
+                        下载{task.output_urls && task.output_urls.length > 1 ? ` (${task.output_urls.length})` : ''}
                       </Button>
                     )}
                     {(task.status === "pending" || task.status === "queued" || task.status === "processing") && (

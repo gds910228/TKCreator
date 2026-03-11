@@ -67,8 +67,17 @@ export default function TaskDetailPage() {
     try {
       console.log(`[Download] Starting download for image ${index + 1}:`, url)
 
+      // 将URL转换为下载API URL
+      // 从 /uploads/xxx.png 转换为 /api/v1/downloads/images/xxx.png
+      let downloadUrl = url
+      if (url.includes('/uploads/')) {
+        const filename = url.split('/uploads/')[1]
+        downloadUrl = `/api/v1/downloads/images/${filename}`
+        console.log(`[Download] Converted to download API: ${downloadUrl}`)
+      }
+
       // Fetch the image as blob with credentials
-      const response = await fetch(url, {
+      const response = await fetch(downloadUrl, {
         credentials: 'include',  // 包含cookies
         headers: {
           'Accept': 'image/*'
@@ -83,7 +92,7 @@ export default function TaskDetailPage() {
       const blob = await response.blob()
       const blobUrl = window.URL.createObjectURL(blob)
 
-      // Create a temporary link to trigger download
+      // 创建下载链接
       const link = document.createElement("a")
       link.href = blobUrl
       // 使用索引生成唯一文件名

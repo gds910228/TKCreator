@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from app.config import settings
-from app.routers import auth, users, tasks, assets, credits, digital_humans, tiktok
+from app.routers import auth, users, tasks, assets, credits, digital_humans, tiktok, downloads
 from app.core.exceptions import setup_exception_handlers
 
 
@@ -67,6 +67,7 @@ app.include_router(assets.router, prefix=f"{settings.API_PREFIX}/assets", tags=[
 app.include_router(credits.router, prefix=f"{settings.API_PREFIX}/credits", tags=["Credits"])
 app.include_router(digital_humans.router, prefix=f"{settings.API_PREFIX}/digital-humans", tags=["Digital Humans"])
 app.include_router(tiktok.router, prefix=f"{settings.API_PREFIX}/tiktok", tags=["TikTok"])
+app.include_router(downloads.router, prefix=f"{settings.API_PREFIX}/downloads", tags=["Downloads"])
 
 
 @app.get("/")
