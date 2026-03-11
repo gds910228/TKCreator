@@ -1,6 +1,6 @@
 "use client"
 
-import { ReactNode, useEffect } from "react"
+import { ReactNode, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Sidebar, Header } from "@/components/layout"
 import { useAuthStore } from "@/lib/store"
@@ -12,11 +12,39 @@ export default function DashboardLayout({
 }) {
   const { user, isAuthenticated } = useAuthStore()
   const router = useRouter()
+  const redirectTimerRef = useRef<NodeJS.Timeout | null>(null)
 
-  // 如果未登录，跳转到登录页
+  // 如果未登录，延迟跳转到登录页（避免因临时状态变化而误判）
   useEffect(() => {
-    if (!isAuthenticated || !user) {
-      router.push("/login")
+    // 清除之前的定时器
+    if (redirectTimerRef.current) {
+      clearTimeout(redirectTimerRef.current)
+    }
+
+    // 如果已认证且有用户信息，不需要跳转
+    if (isAuthenticated && user) {
+      console.log('[Dashboard Layout] User authenticated:', user.phone)
+      return
+    }
+
+    // 如果未认证，等待2秒再检查（给token刷新和初始化留时间）
+    console.warn('[Dashboard Layout] Auth check failed', { isAuthenticated, user: !!user })
+
+    redirectTimerRef.current = setTimeout(() => {
+      // 二次确认，如果仍未认证才跳转
+      const { isAuthenticated: currentAuth, user: currentUser } = useAuthStore.getState()
+      if (!currentAuth || !currentUser) {
+        console.error('[Dashboard Layout] Redirecting to login - auth state lost')
+        router.push("/login")
+      } else {
+        console.log('[Dashboard Layout] Auth state recovered, no redirect needed')
+      }
+    }, 2000)
+
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current)
+      }
     }
   }, [isAuthenticated, user, router])
 
@@ -24,7 +52,10 @@ export default function DashboardLayout({
   if (!isAuthenticated || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-foreground-muted">请先登录</p>
+        <div className="text-center">
+          <p className="text-foreground-muted mb-2">验证登录状态中...</p>
+          <p className="text-sm text-foreground-muted">请稍候</p>
+        </div>
       </div>
     )
   }

@@ -44,7 +44,7 @@ export interface VideoTaskInputParams {
 export interface CreateTaskRequest {
   task_type: TaskType
   model: AIModel
-  input_params: VideoTaskInputParams
+  input_params: VideoTaskInputParams | Record<string, unknown>
 }
 
 export interface TasksListResponse {
@@ -93,6 +93,11 @@ export const tasksApi = {
   // Get task status (for polling)
   async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
     return apiClient.get(`/api/v1/tasks/${taskId}/status`)
+  },
+
+  // Get task status for polling (跳过认证刷新，避免触发全局登出)
+  async getTaskStatusForPolling(taskId: string): Promise<TaskStatusResponse> {
+    return apiClient.get(`/api/v1/tasks/${taskId}/status`, { skipAuthRefresh: true })
   },
 
   // Delete/Cancel task

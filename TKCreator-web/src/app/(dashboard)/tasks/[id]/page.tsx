@@ -86,9 +86,9 @@ export default function TaskDetailPage() {
         console.log(`[Download] Remote URL, using proxy download API: ${downloadUrl}`)
       }
 
-      // 统一使用fetch获取图片
+      // 统一使用fetch获取图片（不发送credentials，因为下载API不需要认证）
       const response = await fetch(downloadUrl, {
-        credentials: 'include',
+        credentials: 'omit',  // 不发送cookies，避免触发认证问题
         headers: {
           'Accept': 'image/*'
         }

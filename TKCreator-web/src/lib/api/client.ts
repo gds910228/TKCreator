@@ -1,7 +1,10 @@
+import { logger } from '../logger'
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
 
 interface RequestOptions extends RequestInit {
   token?: string
+  skipAuthRefresh?: boolean  // 新增：跳过认证刷新（用于轮询等次要请求）
 }
 
 // Flag to prevent multiple refresh attempts at once
@@ -11,6 +14,8 @@ let failedQueue: Array<{
   resolve: (value: any) => void
   reject: (reason: any) => void
 }> = []
+// Flag to prevent multiple logout redirects
+let isLoggingOut = false
 
 const processQueue = (error: any, token: string | null = null) => {
   failedQueue.forEach((prom) => {
@@ -98,7 +103,7 @@ class ApiClient {
   }
 
   async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const { token, ...fetchOptions } = options
+    const { token, skipAuthRefresh, ...fetchOptions } = options
 
     const url = `${this.baseUrl}${endpoint}`
     const headers = this.getHeaders(token)
@@ -112,8 +117,23 @@ class ApiClient {
     })
 
     if (response.status === 401) {
+      logger.warn('[API Client]', '401 Response received', {
+        endpoint,
+        skipAuthRefresh,
+        isRefreshing,
+        isLoggingOut
+      })
+
+      // 如果标记了跳过认证刷新（用于轮询等次要请求），直接抛出错误
+      if (skipAuthRefresh) {
+        logger.warn('[API Client]', 'Skipping auth refresh for polling request', { endpoint })
+        const error = await response.json().catch(() => ({ detail: 'Unauthorized' }))
+        throw new ApiError(401, error.detail || 'Unauthorized')
+      }
+
       // Token expired, try to refresh
       if (isRefreshing) {
+        logger.debug('[API Client]', 'Already refreshing token, adding to queue', { endpoint })
         // If already refreshing, add this request to the queue
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject })
@@ -138,7 +158,9 @@ class ApiClient {
       isRefreshing = true
 
       try {
+        logger.info('[API Client]', 'Attempting to refresh access token')
         const newToken = await this.refreshAccessToken()
+        logger.info('[API Client]', 'Token refreshed successfully')
         processQueue(null, newToken)
 
         // Retry original request with new token
@@ -160,11 +182,29 @@ class ApiClient {
 
         return retryResponse.json()
       } catch (error) {
+        logger.error('[API Client]', 'Token refresh failed, clearing auth and redirecting to login', {
+          error: error instanceof Error ? error.message : String(error),
+          endpoint
+        })
         processQueue(error, null)
-        // Clear auth and redirect to login
-        if (typeof window !== 'undefined') {
+
+        // Clear auth and redirect to login (防止多次触发)
+        if (typeof window !== 'undefined' && !isLoggingOut) {
+          isLoggingOut = true
+          logger.error('[API Client]', 'LOGGING OUT - Clearing localStorage and redirecting')
+
+          // 记录登出前的状态
+          const authState = {
+            token: localStorage.getItem('token') ? 'exists' : 'null',
+            authStorage: localStorage.getItem('auth-storage') ? 'exists' : 'null'
+          }
+          logger.error('[API Client]', 'Auth state before logout:', authState)
+
           localStorage.removeItem('token')
           localStorage.removeItem('auth-storage')
+
+          // 使用 window.location.href 而不是 router.push，因为我们需要完全清除状态
+          logger.error('[API Client]', 'Redirecting to /login via window.location.href')
           window.location.href = '/login'
         }
         throw error

@@ -131,10 +131,17 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true })
         try {
           const user = await authApi.getCurrentUser()
+          console.log('[Store] User fetched successfully:', user.phone)
           set({ user, isAuthenticated: true })
-        } catch {
-          tokenManager.remove()
-          set({ user: null, token: null, isAuthenticated: false })
+        } catch (error: any) {
+          console.error('[Store] Failed to fetch user:', error)
+          // 只有在token确实无效时才清除状态，避免因临时网络错误而登出
+          if (error.status === 401) {
+            console.warn('[Store] Token invalid, clearing auth state')
+            tokenManager.remove()
+            set({ user: null, token: null, isAuthenticated: false })
+          }
+          // 其他错误（网络错误、服务器错误等）不清除状态
         } finally {
           set({ isLoading: false })
         }

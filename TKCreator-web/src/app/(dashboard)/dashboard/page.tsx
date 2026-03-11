@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { useAuthStore } from "@/lib/store"
+import { logger } from "@/lib/logger"
 import {
   Video,
   Image as ImageIcon,
@@ -27,14 +29,43 @@ const statusLabels: Record<string, string> = {
 
 export default function DashboardPage() {
   const router = useRouter()
+  const { user, isAuthenticated } = useAuthStore()
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [pollingTaskIds, setPollingTaskIds] = useState<Set<string>>(new Set())
 
+  // 监听localStorage变化，追踪是否有东西在清除认证信息
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'auth-storage' || e.key === 'token') {
+        logger.warn('[Dashboard]', 'localStorage changed', {
+          key: e.key,
+          oldValue: e.oldValue ? 'exists' : 'null',
+          newValue: e.newValue ? 'exists' : 'null',
+          isAuthenticated,
+          userExists: !!user
+        })
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    return () => window.removeEventListener('storage', handleStorageChange)
+  }, [isAuthenticated, user])
+
+  // 监听auth状态变化
+  useEffect(() => {
+    logger.info('[Dashboard]', 'Auth state changed', {
+      isAuthenticated,
+      userExists: !!user,
+      userPhone: user?.phone
+    })
+  }, [isAuthenticated, user])
+
   // Load tasks
   const loadTasks = useCallback(async () => {
     try {
+      logger.info('[Dashboard]', 'Loading tasks...')
       const response = await tasksApi.getTasks({ limit: 20 })
       setTasks(response.data)
 
@@ -44,9 +75,13 @@ export default function DashboardPage() {
         .map(task => task.id)
       setPollingTaskIds(new Set(processingIds))
 
+      logger.info('[Dashboard]', `Loaded ${response.data.length} tasks, polling ${processingIds.length} tasks`)
       setError("")
     } catch (err: any) {
-      console.error("Failed to load tasks:", err)
+      logger.error('[Dashboard]', 'Failed to load tasks', {
+        error: err.message,
+        status: err.status
+      })
       // Only show error if it's not a 401 (unauthorized) - user might not be logged in
       if (err.status !== 401) {
         setError("暂无任务记录，创建一个新任务开始吧！")
@@ -59,7 +94,9 @@ export default function DashboardPage() {
   // Poll task status
   const pollTaskStatus = useCallback(async (taskId: string) => {
     try {
-      const status = await tasksApi.getTaskStatus(taskId)
+      // 使用专门的轮询方法，不会触发全局登出
+      const status = await tasksApi.getTaskStatusForPolling(taskId)
+      logger.debug('[Polling]', `Task ${taskId.slice(-4)} status: ${status.status} (${status.progress}%)`)
 
       setTasks(prev => prev.map(task =>
         task.id === taskId
@@ -69,14 +106,28 @@ export default function DashboardPage() {
 
       // Stop polling if task is completed/failed/cancelled
       if (['completed', 'failed', 'cancelled'].includes(status.status)) {
+        logger.info('[Polling]', `Task ${taskId.slice(-4)} is ${status.status}, stopping poll`)
         setPollingTaskIds(prev => {
           const next = new Set(prev)
           next.delete(taskId)
           return next
         })
       }
-    } catch (err) {
-      console.error(`Failed to poll task ${taskId}:`, err)
+    } catch (err: any) {
+      logger.error('[Polling]', `Failed to poll task ${taskId.slice(-4)}`, {
+        error: err.message,
+        status: err.status
+      })
+
+      // 如果是401错误，静默停止轮询，不影响用户体验
+      if (err.status === 401 || err.message?.includes('401')) {
+        logger.warn('[Polling]', `Stopping poll for task ${taskId.slice(-4)} due to auth error`)
+        setPollingTaskIds(prev => {
+          const next = new Set(prev)
+          next.delete(taskId)
+          return next
+        })
+      }
     }
   }, [])
 
@@ -111,19 +162,23 @@ export default function DashboardPage() {
     const urls = task.output_urls || []
 
     if (urls.length === 0) {
-      console.warn('[Download] No images to download')
+      logger.warn('[Download]', 'No images to download')
       return
     }
 
-    console.log(`[Download] Starting download for task with ${urls.length} image(s)`)
+    logger.info('[Download]', `Starting download for task with ${urls.length} image(s)`, {
+      taskId: task.id,
+      isAuthenticated,
+      userExists: !!user
+    })
 
     const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
 
     // 下载所有图片
     for (let index = 0; index < urls.length; index++) {
+      const url = urls[index]
       try {
-        const url = urls[index]
-        console.log(`[Download] Downloading image ${index + 1}/${urls.length}:`, url)
+        logger.info('[Download]', `Downloading image ${index + 1}/${urls.length}`, { url })
 
         let downloadUrl = url
 
@@ -135,25 +190,28 @@ export default function DashboardPage() {
           if (url.includes('/uploads/')) {
             const filename = url.split('/uploads/')[1]
             downloadUrl = `${API_BASE}/api/v1/downloads/images/${filename}`
-            console.log(`[Download] Local URL, using download API: ${downloadUrl}`)
+            logger.debug('[Download]', `Local URL, using download API: ${downloadUrl}`)
           }
         } else {
           // 远程URL（兔子API）：使用代理下载API
           downloadUrl = `${API_BASE}/api/v1/downloads/proxy?url=${encodeURIComponent(url)}`
-          console.log(`[Download] Remote URL, using proxy download API: ${downloadUrl}`)
+          logger.debug('[Download]', `Remote URL, using proxy download API: ${downloadUrl}`)
         }
 
-        // 统一使用fetch获取图片
+        // 统一使用fetch获取图片（不发送credentials，因为下载API不需要认证）
         const response = await fetch(downloadUrl, {
-          credentials: 'include',
+          credentials: 'omit',  // 不发送cookies，避免触发认证问题
           headers: {
             'Accept': 'image/*'
           }
         })
 
         if (!response.ok) {
-          console.error(`[Download] Failed for image ${index + 1}:`, response.status)
-          continue
+          logger.error('[Download]', `Failed for image ${index + 1}`, {
+            status: response.status,
+            downloadUrl
+          })
+          throw new Error('下载失败')
         }
 
         const blob = await response.blob()
@@ -168,18 +226,27 @@ export default function DashboardPage() {
         document.body.removeChild(link)
         window.URL.revokeObjectURL(blobUrl)
 
-        console.log(`[Download] Success for image ${index + 1}`)
+        logger.info('[Download]', `Success for image ${index + 1}`)
 
         // 等待500ms再下载下一张
         if (index < urls.length - 1) {
           await new Promise(resolve => setTimeout(resolve, 500))
         }
       } catch (error) {
-        console.error(`[Download] Error for image ${index + 1}:`, error)
+        logger.error('[Download]', `Error for image ${index + 1}`, {
+          error: error instanceof Error ? error.message : String(error),
+          url
+        })
+        // Fallback: open in new tab if download fails
+        logger.warn('[Download]', `Falling back to window.open for image ${index + 1}`)
+        window.open(url, '_blank')
       }
     }
 
-    console.log(`[Download] Completed downloading ${urls.length} image(s)`)
+    logger.info('[Download]', `Completed downloading ${urls.length} image(s)`, {
+      isAuthenticated,
+      userExists: !!user
+    })
   }
 
   // Get task label
