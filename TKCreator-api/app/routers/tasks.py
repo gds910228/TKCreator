@@ -40,9 +40,13 @@ async def create_task(
             product_image_url = request.input_params.get("product_image_url")
 
             # Build input_reference_urls list based on model type
-            if start_frame_url and end_frame_url:
-                # veo3.1 and veo3.1-pro: start and end frames
-                input_reference_urls = [start_frame_url, end_frame_url]
+            # Handle veo3.1 and veo3.1-pro: start and end frames (optional)
+            if start_frame_url or end_frame_url:
+                # Add whichever frames are provided
+                if start_frame_url:
+                    input_reference_urls.append(start_frame_url)
+                if end_frame_url:
+                    input_reference_urls.append(end_frame_url)
             elif reference_images and isinstance(reference_images, list):
                 # veo3.1-components: multiple reference images
                 input_reference_urls = reference_images
