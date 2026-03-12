@@ -31,10 +31,11 @@ import { useAuthStore } from "@/lib/store"
 
 const models = [
   // Nano Banana 系列
-  { id: "nano-banana", name: "Nano Banana", credits: 2, paid: false },
-  { id: "nano-banana-pro", name: "Nano Banana Pro", credits: 3, paid: false },
-  { id: "nano-banana-pro-2k", name: "Nano Banana Pro 2K", credits: 4, paid: false },
-  { id: "nano-banana-pro-4k", name: "Nano Banana Pro 4K", credits: 5, paid: false },
+  { id: "nano-banana", name: "Nano Banana", credits: 1, paid: false },
+  { id: "nano-banana-2", name: "Nano Banana 2", credits: 1, paid: false },
+  { id: "nano-banana-pro", name: "Nano Banana Pro", credits: 1, paid: false },
+  { id: "nano-banana-pro-2k", name: "Nano Banana Pro 2K", credits: 1, paid: false },
+  { id: "nano-banana-pro-4k", name: "Nano Banana Pro 4K", credits: 2, paid: false },
   // Flux Kontext 系列
   { id: "flux-kontext-pro", name: "Flux Kontext Pro", credits: 3, paid: false },
   { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 5, paid: false },
@@ -48,12 +49,34 @@ const sizes = [
   { id: "3:2", name: "3:2 横版" },
 ]
 
+// Credits cost mapping per model
+// 定价策略说明：
+// - 兔子平台充值汇率：$5 = ￥3.5，即 $1 = ￥0.7
+// - 假设充值比例：￥35 = 100积分，即 1积分 ≈ ￥0.35
+// - 定价目标：成本×1.5-8倍（根据模型不同）
+//
+// 各模型成本分析（每次调用）：
+// - nano-banana: $0.06 = ￥0.042
+// - nano-banana-2: $0.254 = ￥0.1778
+// - nano-banana-pro: $0.354 = ￥0.2478
+// - nano-banana-pro-2k: $0.354 = ￥0.2478
+// - nano-banana-pro-4k: $0.354 = ￥0.2478
+// - flux-kontext-pro: Flux模型，成本类似nano-banana-pro
+// - flux-kontext-max: Flux高端模型
 const CREDITS_COST: Record<string, number> = {
-  "nano-banana": 2,
-  "nano-banana-pro": 3,
-  "nano-banana-pro-2k": 4,
-  "nano-banana-pro-4k": 5,
+  // nano-banana: 成本￥0.042，定价1积分（￥0.35，8.3倍利润，用于引流）
+  "nano-banana": 1,
+  // nano-banana-2: 成本￥0.1778，定价1积分（￥0.35，2倍利润）
+  "nano-banana-2": 1,
+  // nano-banana-pro: 成本￥0.2478，定价1积分（￥0.35，1.4倍利润）
+  "nano-banana-pro": 1,
+  // nano-banana-pro-2k: 成本￥0.2478，定价1积分（￥0.35，1.4倍利润）
+  "nano-banana-pro-2k": 1,
+  // nano-banana-pro-4k: 成本￥0.2478，定价2积分（￥0.7，2.8倍利润，4K高端）
+  "nano-banana-pro-4k": 2,
+  // flux-kontext-pro: 定价3积分（￥1.05）
   "flux-kontext-pro": 3,
+  // flux-kontext-max: 定价5积分（￥1.75）
   "flux-kontext-max": 5,
 }
 

@@ -89,22 +89,32 @@ class TaskService:
         Create an image generation task
 
         Supported models:
-        - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
+        - Nano Banana: nano-banana, nano-banana-2, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
         - Flux Kontext: flux-kontext-pro, flux-kontext-max
+
+        Credit cost based on model (定价策略：兔子平台$5=￥3.5，我们￥35=100积分):
+            nano-banana: 1积分 (成本￥0.042，定价￥0.35，8.3倍利润，用于引流)
+            nano-banana-2: 1积分 (成本￥0.1778，定价￥0.35，2倍利润)
+            nano-banana-pro: 1积分 (成本￥0.2478，定价￥0.35，1.4倍利润)
+            nano-banana-pro-2k: 1积分 (成本￥0.2478，定价￥0.35，1.4倍利润)
+            nano-banana-pro-4k: 2积分 (成本￥0.2478，定价￥0.7，2.8倍利润，4K高端)
+            flux-kontext-pro: 3积分 (定价￥1.05)
+            flux-kontext-max: 5积分 (定价￥1.75)
 
         Note: Rabbit API doesn't support quantity parameter.
         We make concurrent requests to generate multiple images.
         """
         # 根据模型和生成数量计算积分
         model_costs = {
-            "nano-banana": 2,
-            "nano-banana-pro": 3,
-            "nano-banana-pro-2k": 4,
-            "nano-banana-pro-4k": 5,
+            "nano-banana": 1,
+            "nano-banana-2": 1,
+            "nano-banana-pro": 1,
+            "nano-banana-pro-2k": 1,
+            "nano-banana-pro-4k": 2,
             "flux-kontext-pro": 3,
             "flux-kontext-max": 5,
         }
-        base_cost = model_costs.get(model, 2)
+        base_cost = model_costs.get(model, 1)
         credits_cost = base_cost * quantity  # 根据数量计算总积分
 
         logger.info(f"[DEBUG] Image generation: quantity={quantity}, cost={base_cost}×{quantity}={credits_cost}")
