@@ -8,20 +8,37 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-def encode_multipart_formdata(fields: Dict[str, Any]) -> tuple[bytes, str]:
+def encode_multipart_formdata(fields: Dict[str, Any], files: Optional[List[tuple]] = None) -> tuple[bytes, str]:
     """
     Encode a multipart/form-data request body manually to match exact API requirements
     Based on the Python example from Rabbit API documentation
+
+    Args:
+        fields: Dictionary of simple form fields (model, prompt, size, etc.)
+        files: List of tuples for file uploads: [(field_name, file_url), ...]
+               For veo3.1 API, this would be [('input_reference', url1), ('input_reference', url2)]
     """
     boundary = str(uuid.uuid4())
     lines = []
 
+    # Add simple fields
     for key, value in fields.items():
         lines.append(f'--{boundary}'.encode('utf-8'))
-        lines.append(f'Content-Disposition: form-data; name={key};'.encode('utf-8'))
+        lines.append(f'Content-Disposition: form-data; name="{key}"'.encode('utf-8'))
         lines.append('Content-Type: text/plain'.encode('utf-8'))
         lines.append(b'')
         lines.append(str(value).encode('utf-8'))
+
+    # Add file fields (URLs for input_reference)
+    if files:
+        for field_name, file_url in files:
+            lines.append(f'--{boundary}'.encode('utf-8'))
+            # For Rabbit API, we send the URL directly as a form field
+            # The API will download from the URL
+            lines.append(f'Content-Disposition: form-data; name="{field_name}"'.encode('utf-8'))
+            lines.append('Content-Type: text/plain'.encode('utf-8'))
+            lines.append(b'')
+            lines.append(str(file_url).encode('utf-8'))
 
     lines.append(f'--{boundary}--'.encode('utf-8'))
     lines.append(b'')
@@ -66,22 +83,29 @@ class AIGenerationService:
         }
         logger.info("=" * 60)
 
-    async def generate_video(self, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_url: Optional[str] = None) -> Dict[str, Any]:
+    async def generate_video(self, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
-        Generate video using Sora-2 model
-        POST /v1/videos with multipart/form-data format
+        Generate video using various models
 
         Models:
-        - sora-2: requires 'seconds' parameter (supports 10, 15, 25 seconds for default group)
+        - sora-2: requires 'seconds' parameter (supports 10, 15, 25 seconds)
         - sora-2-pro: requires 'seconds' parameter (supports 10, 15, 25 seconds)
-        - sora-2-4s, sora-2-8s, sora-2-12s: fixed duration, no 'seconds' parameter needed
+        - veo3: basic Veo model
+        - veo3.1: supports start and end frames (2 images in input_reference)
+        - veo3.1-pro: supports start and end frames (2 images in input_reference)
+        - veo3.1-components: supports 3 reference images in input_reference
 
-        Reference: https://tuzi-api.apifox.cn/359269497e0
+        POST /v1/videos with multipart/form-data format
+
+        Reference:
+        - Sora: https://tuzi-api.apifox.cn/359269497e0
+        - Veo: https://tuzi-api.apifox.cn/ (Veo video generation)
         """
         url = f"{self.BASE_URL}/v1/videos"
 
         # Log parameters for debugging
         logger.info(f"[DEBUG] Generating video with model={model}, prompt={prompt[:50]}, seconds={seconds}, size={size}")
+        logger.info(f"[DEBUG] input_reference_urls: {input_reference_urls}")
 
         # Build form data fields
         fields = {
@@ -90,18 +114,27 @@ class AIGenerationService:
             "size": size
         }
 
-        # sora-2 and sora-2-pro require seconds parameter; sora-2-4s/8s/12s do not
+        # sora-2 and sora-2-pro require seconds parameter
         if model in ["sora-2", "sora-2-pro"]:
             fields["seconds"] = seconds
+        # veo3.1 models also support seconds parameter
+        elif model.startswith("veo3.1"):
+            # veo3.1 supports 8 seconds
+            fields["seconds"] = "8"
 
-        if input_reference_url:
-            fields["input_reference"] = input_reference_url
+        # Prepare file uploads for input_reference
+        files = None
+        if input_reference_urls:
+            files = [("input_reference", url) for url in input_reference_urls]
+            logger.info(f"[DEBUG] Adding {len(files)} input_reference files")
 
         logger.info(f"[DEBUG] Request fields: {fields}")
+        if files:
+            logger.info(f"[DEBUG] Files: {[(f[0], f[1][:50] + '...') for f in files]}")
 
         try:
             # Manually encode multipart/form-data to match Rabbit API requirements
-            body, content_type = encode_multipart_formdata(fields)
+            body, content_type = encode_multipart_formdata(fields, files)
 
             logger.info(f"[DEBUG] Content-Type: {content_type}")
             logger.info(f"[DEBUG] Body preview (first 500 chars): {body[:500]}")

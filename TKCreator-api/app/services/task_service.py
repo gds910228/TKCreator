@@ -17,14 +17,20 @@ supabase: Client = create_client(
 )
 
 class TaskService:
-    async def create_video_task(self, user_id: str, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_url: Optional[str] = None) -> Dict[str, Any]:
+    async def create_video_task(self, user_id: str, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Create a video generation task
+
+        Args:
+            input_reference_urls: List of image URLs
+                - For veo3.1/veo3.1-pro: [start_frame_url, end_frame_url]
+                - For veo3.1-components: [ref1_url, ref2_url, ref3_url]
+                - For other models: [single_image_url]
         """
         # 1. Deduct credits (Mocking credit cost for now, e.g. 5 credits)
         credits_cost = 5
         # TODO: Implement actual credit deduction logic if not already present in DB RPC
-        
+
         # 2. Call AI Service
         try:
             ai_response = await ai_service.generate_video(
@@ -32,7 +38,7 @@ class TaskService:
                 model=model,
                 seconds=seconds,
                 size=size,
-                input_reference_url=input_reference_url
+                input_reference_urls=input_reference_urls
             )
             external_task_id = ai_response.get("id")
             status = ai_response.get("status", "pending")
@@ -51,7 +57,7 @@ class TaskService:
                 "prompt": prompt,
                 "seconds": seconds,
                 "size": size,
-                "input_reference_url": input_reference_url
+                "input_reference_urls": input_reference_urls
             },
             "credits_cost": credits_cost,
             "status": status,

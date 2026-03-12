@@ -31,15 +31,33 @@ async def create_task(
                 size = "720x1280"
             elif aspect_ratio == "16:9":
                 size = "1280x720"
-            
-            print(f"[DEBUG] Calling create_video_task with model={request.model}", file=sys.stderr)
+
+            # Handle different image requirements for different models
+            input_reference_urls = []
+            start_frame_url = request.input_params.get("start_frame_url")
+            end_frame_url = request.input_params.get("end_frame_url")
+            reference_images = request.input_params.get("reference_images")  # List for veo3.1-components
+            product_image_url = request.input_params.get("product_image_url")
+
+            # Build input_reference_urls list based on model type
+            if start_frame_url and end_frame_url:
+                # veo3.1 and veo3.1-pro: start and end frames
+                input_reference_urls = [start_frame_url, end_frame_url]
+            elif reference_images and isinstance(reference_images, list):
+                # veo3.1-components: multiple reference images
+                input_reference_urls = reference_images
+            elif product_image_url:
+                # Other models: single image
+                input_reference_urls = [product_image_url]
+
+            print(f"[DEBUG] Calling create_video_task with model={request.model}, input_reference_urls={input_reference_urls}", file=sys.stderr)
             task = await task_service.create_video_task(
                 user_id=current_user["id"],
                 prompt=request.input_params.get("prompt", ""),
                 model=request.model,
                 seconds=seconds,
                 size=size,
-                input_reference_url=request.input_params.get("input_reference_url") or request.input_params.get("product_image_url")
+                input_reference_urls=input_reference_urls if input_reference_urls else None
             )
             print(f"[DEBUG] Task created successfully: {task.get('id')}", file=sys.stderr)
             return task
