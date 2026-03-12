@@ -27,22 +27,22 @@ class TaskService:
                 - For veo3.1-components: [ref1_url, ref2_url, ref3_url]
                 - For other models: [single_image_url]
 
-        Credit cost based on model (定价策略：兔子平台$5=￥3.5，我们￥35=100积分):
-            sora-2: 2积分 (成本￥0.07，定价￥0.7，10倍利润)
-            sora-2-pro: 15积分 (成本￥2.8，定价￥5.25，1.9倍利润)
-            veo3: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
-            veo3.1: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
-            veo3.1-pro: 18积分 (成本￥3.5，定价￥6.3，1.8倍利润)
-            veo3.1-components: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
+        Credit cost based on model (定价策略：兔子平台$5=￥3.5，实际充值￥79.2=1000积分，即1积分≈￥0.0792):
+            sora-2: 2积分 (成本￥0.07，定价￥0.1584，2.3倍利润)
+            sora-2-pro: 42积分 (成本￥2.8，定价￥3.3264，1.2倍利润)
+            veo3: 11积分 (成本￥0.7，定价￥0.8712，1.2倍利润)
+            veo3.1: 11积分 (成本￥0.7，定价￥0.8712，1.2倍利润)
+            veo3.1-pro: 53积分 (成本￥3.5，定价￥4.1976，1.2倍利润)
+            veo3.1-components: 11积分 (成本￥0.7，定价￥0.8712，1.2倍利润)
         """
         # 1. Calculate credits cost based on model
         credits_cost_map = {
             "sora-2": 2,
-            "sora-2-pro": 15,
-            "veo3": 3,
-            "veo3.1": 3,
-            "veo3.1-pro": 18,
-            "veo3.1-components": 3,
+            "sora-2-pro": 42,
+            "veo3": 11,
+            "veo3.1": 11,
+            "veo3.1-pro": 53,
+            "veo3.1-components": 11,
         }
         credits_cost = credits_cost_map.get(model, 5)  # Default to 5 if model not found
         # TODO: Implement actual credit deduction logic if not already present in DB RPC
@@ -92,14 +92,14 @@ class TaskService:
         - Nano Banana: nano-banana, nano-banana-2, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
         - Flux Kontext: flux-kontext-pro, flux-kontext-max
 
-        Credit cost based on model (定价策略：兔子平台$5=￥3.5，我们￥35=100积分):
-            nano-banana: 1积分 (成本￥0.042，定价￥0.35，8.3倍利润，用于引流)
-            nano-banana-2: 1积分 (成本￥0.1778，定价￥0.35，2倍利润)
-            nano-banana-pro: 1积分 (成本￥0.2478，定价￥0.35，1.4倍利润)
-            nano-banana-pro-2k: 1积分 (成本￥0.2478，定价￥0.35，1.4倍利润)
-            nano-banana-pro-4k: 2积分 (成本￥0.2478，定价￥0.7，2.8倍利润，4K高端)
-            flux-kontext-pro: 3积分 (定价￥1.05)
-            flux-kontext-max: 5积分 (定价￥1.75)
+        Credit cost based on model (定价策略：兔子平台$5=￥3.5，实际充值￥79.2=1000积分，即1积分≈￥0.0792):
+            nano-banana: 1积分 (成本￥0.042，定价￥0.0792，1.9倍利润)
+            nano-banana-2: 3积分 (成本￥0.1778，定价￥0.2376，1.3倍利润)
+            nano-banana-pro: 4积分 (成本￥0.2478，定价￥0.3168，1.3倍利润)
+            nano-banana-pro-2k: 4积分 (成本￥0.2478，定价￥0.3168，1.3倍利润)
+            nano-banana-pro-4k: 6积分 (成本￥0.2478，定价￥0.4752，1.9倍利润，4K高端)
+            flux-kontext-pro: 3积分 (成本￥0.14，定价￥0.2376，1.7倍利润)
+            flux-kontext-max: 6积分 (成本￥0.28，定价￥0.4752，1.7倍利润)
 
         Note: Rabbit API doesn't support quantity parameter.
         We make concurrent requests to generate multiple images.
@@ -107,12 +107,12 @@ class TaskService:
         # 根据模型和生成数量计算积分
         model_costs = {
             "nano-banana": 1,
-            "nano-banana-2": 1,
-            "nano-banana-pro": 1,
-            "nano-banana-pro-2k": 1,
-            "nano-banana-pro-4k": 2,
+            "nano-banana-2": 3,
+            "nano-banana-pro": 4,
+            "nano-banana-pro-2k": 4,
+            "nano-banana-pro-4k": 6,
             "flux-kontext-pro": 3,
-            "flux-kontext-max": 5,
+            "flux-kontext-max": 6,
         }
         base_cost = model_costs.get(model, 1)
         credits_cost = base_cost * quantity  # 根据数量计算总积分

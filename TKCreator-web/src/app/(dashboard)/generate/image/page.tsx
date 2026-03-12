@@ -32,13 +32,13 @@ import { useAuthStore } from "@/lib/store"
 const models = [
   // Nano Banana 系列
   { id: "nano-banana", name: "Nano Banana", credits: 1, paid: false },
-  { id: "nano-banana-2", name: "Nano Banana 2", credits: 1, paid: false },
-  { id: "nano-banana-pro", name: "Nano Banana Pro", credits: 1, paid: false },
-  { id: "nano-banana-pro-2k", name: "Nano Banana Pro 2K", credits: 1, paid: false },
-  { id: "nano-banana-pro-4k", name: "Nano Banana Pro 4K", credits: 2, paid: false },
+  { id: "nano-banana-2", name: "Nano Banana 2", credits: 3, paid: false },
+  { id: "nano-banana-pro", name: "Nano Banana Pro", credits: 4, paid: false },
+  { id: "nano-banana-pro-2k", name: "Nano Banana Pro 2K", credits: 4, paid: false },
+  { id: "nano-banana-pro-4k", name: "Nano Banana Pro 4K", credits: 6, paid: false },
   // Flux Kontext 系列
   { id: "flux-kontext-pro", name: "Flux Kontext Pro", credits: 3, paid: false },
-  { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 5, paid: false },
+  { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 6, paid: false },
 ]
 
 const sizes = [
@@ -50,10 +50,10 @@ const sizes = [
 ]
 
 // Credits cost mapping per model
-// 定价策略说明：
+// ⚠️ 重要修正：基于实际充值比例定价
 // - 兔子平台充值汇率：$5 = ￥3.5，即 $1 = ￥0.7
-// - 假设充值比例：￥35 = 100积分，即 1积分 ≈ ￥0.35
-// - 定价目标：成本×1.5-8倍（根据模型不同）
+// - 实际充值比例：￥79.2 = 1000积分（包年优惠），即 1积分 ≈ ￥0.0792
+// - 定价目标：成本×1.5-2倍（保证合理利润）
 //
 // 各模型成本分析（每次调用）：
 // - nano-banana: $0.06 = ￥0.042
@@ -61,23 +61,23 @@ const sizes = [
 // - nano-banana-pro: $0.354 = ￥0.2478
 // - nano-banana-pro-2k: $0.354 = ￥0.2478
 // - nano-banana-pro-4k: $0.354 = ￥0.2478
-// - flux-kontext-pro: Flux模型，成本类似nano-banana-pro
-// - flux-kontext-max: Flux高端模型
+// - flux-kontext-pro: $0.2 = ￥0.14
+// - flux-kontext-max: $0.4 = ￥0.28
 const CREDITS_COST: Record<string, number> = {
-  // nano-banana: 成本￥0.042，定价1积分（￥0.35，8.3倍利润，用于引流）
+  // nano-banana: 成本￥0.042，定价1积分（￥0.0792，1.9倍利润）
   "nano-banana": 1,
-  // nano-banana-2: 成本￥0.1778，定价1积分（￥0.35，2倍利润）
-  "nano-banana-2": 1,
-  // nano-banana-pro: 成本￥0.2478，定价1积分（￥0.35，1.4倍利润）
-  "nano-banana-pro": 1,
-  // nano-banana-pro-2k: 成本￥0.2478，定价1积分（￥0.35，1.4倍利润）
-  "nano-banana-pro-2k": 1,
-  // nano-banana-pro-4k: 成本￥0.2478，定价2积分（￥0.7，2.8倍利润，4K高端）
-  "nano-banana-pro-4k": 2,
-  // flux-kontext-pro: 定价3积分（￥1.05）
+  // nano-banana-2: 成本￥0.1778，定价3积分（￥0.2376，1.3倍利润）
+  "nano-banana-2": 3,
+  // nano-banana-pro: 成本￥0.2478，定价4积分（￥0.3168，1.3倍利润）
+  "nano-banana-pro": 4,
+  // nano-banana-pro-2k: 成本￥0.2478，定价4积分（￥0.3168，1.3倍利润）
+  "nano-banana-pro-2k": 4,
+  // nano-banana-pro-4k: 成本￥0.2478，定价6积分（￥0.4752，1.9倍利润，4K高端）
+  "nano-banana-pro-4k": 6,
+  // flux-kontext-pro: 成本￥0.14，定价3积分（￥0.2376，1.7倍利润）
   "flux-kontext-pro": 3,
-  // flux-kontext-max: 定价5积分（￥1.75）
-  "flux-kontext-max": 5,
+  // flux-kontext-max: 成本￥0.28，定价6积分（￥0.4752，1.7倍利润）
+  "flux-kontext-max": 6,
 }
 
 const statusLabels: Record<string, string> = {
