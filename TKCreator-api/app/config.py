@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     SORA2_API_KEY: Optional[str] = None
     VEO3_API_KEY: Optional[str] = None
     NANO_BANANA_API_KEY: Optional[str] = None
+    FLUX_API_KEY: Optional[str] = None  # Flux原生分组密钥，用于Flux系列模型
 
     # Credits configuration
     INITIAL_CREDITS: int = 20
