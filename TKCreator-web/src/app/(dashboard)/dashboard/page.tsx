@@ -64,6 +64,7 @@ export default function DashboardPage() {
 
   // Load tasks
   const loadTasks = useCallback(async () => {
+    setLoading(true)
     try {
       logger.info('[Dashboard]', 'Loading tasks...')
       const response = await tasksApi.getTasks({ limit: 20 })
@@ -267,16 +268,16 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 overflow-hidden">
         <Link href="/generate/video">
           <Card className="card-hover cursor-pointer">
             <CardContent className="flex items-center gap-4 py-6">
               <div className="w-12 h-12 rounded-lg bg-primary-500/10 flex items-center justify-center">
                 <Film className="w-6 h-6 text-primary-400" />
               </div>
-              <div>
-                <h3 className="font-semibold">视频生成</h3>
-                <p className="text-sm text-foreground-secondary">使用AI生成视频内容</p>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold truncate">视频生成</h3>
+                <p className="text-sm text-foreground-secondary truncate">AI生成视频</p>
               </div>
             </CardContent>
           </Card>
@@ -288,9 +289,9 @@ export default function DashboardPage() {
               <div className="w-12 h-12 rounded-lg bg-primary-500/10 flex items-center justify-center">
                 <ImageIcon className="w-6 h-6 text-primary-400" />
               </div>
-              <div>
-                <h3 className="font-semibold">图片生成</h3>
-                <p className="text-sm text-foreground-secondary">使用AI生成产品图片</p>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold truncate">图片生成</h3>
+                <p className="text-sm text-foreground-secondary truncate">AI生成图片</p>
               </div>
             </CardContent>
           </Card>
@@ -302,9 +303,9 @@ export default function DashboardPage() {
               <div className="w-12 h-12 rounded-lg bg-primary-500/10 flex items-center justify-center">
                 <Video className="w-6 h-6 text-primary-400" />
               </div>
-              <div>
-                <h3 className="font-semibold">一键成片</h3>
-                <p className="text-sm text-foreground-secondary">快速生成带货视频</p>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold truncate">一键成片</h3>
+                <p className="text-sm text-foreground-secondary truncate">快速生成视频</p>
               </div>
             </CardContent>
           </Card>
@@ -343,11 +344,11 @@ export default function DashboardPage() {
                   className="block"
                 >
                   <div
-                    className="flex items-center gap-4 p-4 rounded-lg bg-surface-active/50 hover:bg-surface-active transition-colors cursor-pointer"
+                    className="flex gap-3 p-3 rounded-lg bg-surface-active/50 hover:bg-surface-active transition-colors cursor-pointer"
                   >
                   {/* Status Icon */}
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
                       task.status === "completed"
                         ? "bg-success/10"
                         : task.status === "processing"
@@ -373,11 +374,11 @@ export default function DashboardPage() {
                   {/* Task Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium truncate">
+                      <span className="font-medium truncate text-sm">
                         {getTaskLabel(task)}
                       </span>
                       <span
-                        className={`text-xs px-2 py-0.5 rounded ${
+                        className={`text-xs px-2 py-0.5 rounded flex-shrink-0 ${
                           task.status === 'completed' ? 'bg-success/20 text-success' :
                           task.status === 'processing' ? 'bg-info/20 text-info' :
                           task.status === 'failed' ? 'bg-error/20 text-error' :
@@ -388,54 +389,57 @@ export default function DashboardPage() {
                         {statusLabels[task.status]}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4 text-sm text-foreground-muted">
-                      <span>{task.model}</span>
+                    <div className="flex items-center gap-2 text-xs text-foreground-muted mb-2">
+                      <span className="truncate max-w-[100px]" title={task.model}>{task.model}</span>
+                      <span>·</span>
                       <span>
-                        {new Date(task.created_at).toLocaleString("zh-CN")}
+                        {new Date(task.created_at).toLocaleDateString("zh-CN", { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                       </span>
-                      <span className="text-foreground-secondary">{task.credits_cost} 积分</span>
+                      <span>·</span>
+                      <span>{task.credits_cost}积分</span>
                     </div>
                     {task.status === "processing" && (
-                      <div className="mt-2">
+                      <div className="mb-2">
                         <Progress value={task.progress} className="h-1" />
                       </div>
                     )}
                     {task.status === "failed" && task.error_message && (
-                      <div className="mt-2 text-xs text-error">
+                      <div className="mb-2 text-xs text-error">
                         错误：{task.error_message}
                       </div>
                     )}
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    {task.status === "completed" && task.output_urls && task.output_urls.length > 0 && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleDownload(task)  // 传递整个task对象
-                        }}
-                      >
-                        <Download className="w-4 h-4 mr-2" />
-                        下载{task.output_urls && task.output_urls.length > 1 ? ` (${task.output_urls.length})` : ''}
-                      </Button>
-                    )}
-                    {(task.status === "pending" || task.status === "queued" || task.status === "processing") && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-error hover:text-error"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleCancelTask(task.id)
-                        }}
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" />
-                        取消
-                      </Button>
-                    )}
+                    {/* Actions */}
+                    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      {task.status === "completed" && task.output_urls && task.output_urls.length > 0 && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-xs px-3 py-1 h-7"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDownload(task)
+                          }}
+                        >
+                          <Download className="w-3 h-3 mr-1" />
+                          下载{task.output_urls.length > 1 ? `(${task.output_urls.length})` : ''}
+                        </Button>
+                      )}
+                      {(task.status === "pending" || task.status === "queued" || task.status === "processing") && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-error hover:text-error text-xs px-3 py-1 h-7"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleCancelTask(task.id)
+                          }}
+                        >
+                          <Trash2 className="w-3 h-3 mr-1" />
+                          取消
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
                 </Link>
