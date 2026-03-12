@@ -26,9 +26,25 @@ class TaskService:
                 - For veo3.1/veo3.1-pro: [start_frame_url, end_frame_url]
                 - For veo3.1-components: [ref1_url, ref2_url, ref3_url]
                 - For other models: [single_image_url]
+
+        Credit cost based on model (定价策略：兔子平台$5=￥3.5，我们￥35=100积分):
+            sora-2: 2积分 (成本￥0.07，定价￥0.7，10倍利润)
+            sora-2-pro: 15积分 (成本￥2.8，定价￥5.25，1.9倍利润)
+            veo3: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
+            veo3.1: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
+            veo3.1-pro: 18积分 (成本￥3.5，定价￥6.3，1.8倍利润)
+            veo3.1-components: 3积分 (成本￥0.7，定价￥1.05，1.5倍利润)
         """
-        # 1. Deduct credits (Mocking credit cost for now, e.g. 5 credits)
-        credits_cost = 5
+        # 1. Calculate credits cost based on model
+        credits_cost_map = {
+            "sora-2": 2,
+            "sora-2-pro": 15,
+            "veo3": 3,
+            "veo3.1": 3,
+            "veo3.1-pro": 18,
+            "veo3.1-components": 3,
+        }
+        credits_cost = credits_cost_map.get(model, 5)  # Default to 5 if model not found
         # TODO: Implement actual credit deduction logic if not already present in DB RPC
 
         # 2. Call AI Service

@@ -31,12 +31,12 @@ import { tasksApi, creditsApi, assetsApi, Task, CreateTaskRequest } from "@/lib/
 import { useAuthStore } from "@/lib/store"
 
 const models = [
-  { id: "sora-2", name: "Sora-2", credits: "8~25积分", paid: false },
-  { id: "sora-2-pro", name: "Sora-2 Pro", credits: "10~30积分", paid: false },
-  { id: "veo3", name: "Veo3", credits: "5~20积分", paid: false },
-  { id: "veo3.1", name: "Veo3.1", credits: "6~24积分", paid: false, supportsStartEndFrames: true },
-  { id: "veo3.1-pro", name: "Veo3.1 Pro", credits: "8~28积分", paid: false, supportsStartEndFrames: true },
-  { id: "veo3.1-components", name: "Veo3.1 Components", credits: "10~30积分", paid: false, supportsThreeReferences: true },
+  { id: "sora-2", name: "Sora-2", credits: "2积分", paid: false },
+  { id: "sora-2-pro", name: "Sora-2 Pro", credits: "15积分", paid: false },
+  { id: "veo3", name: "Veo3", credits: "3积分", paid: false },
+  { id: "veo3.1", name: "Veo3.1", credits: "3积分", paid: false, supportsStartEndFrames: true },
+  { id: "veo3.1-pro", name: "Veo3.1 Pro", credits: "18积分", paid: false, supportsStartEndFrames: true },
+  { id: "veo3.1-components", name: "Veo3.1 Components", credits: "3积分", paid: false, supportsThreeReferences: true },
 ]
 
 const durations = [
@@ -46,13 +46,31 @@ const durations = [
 ]
 
 // Credits cost mapping per model
+// 定价策略说明：
+// - 兔子平台充值汇率：$5 = ￥3.5，即 $1 = ￥0.7
+// - 假设我们的充值比例：￥35 = 100积分，即 1积分 ≈ ￥0.35
+// - 定价目标：成本×1.5-2.5倍（既有利润又保持竞争力）
+//
+// 各模型成本分析（每次调用）：
+// - sora-2: $0.1 = ￥0.07
+// - sora-2-pro: $4 = ￥2.8
+// - veo3: $1 = ￥0.7
+// - veo3.1: $1 = ￥0.7
+// - veo3.1-pro: $5 = ￥3.5
+// - veo3.1-components: $1 = ￥0.7
 const CREDITS_COST: Record<string, Record<string, number>> = {
-  "sora-2": { "10": 15, "15": 20, "25": 30 },
-  "sora-2-pro": { "10": 20, "15": 25, "25": 35 },
-  "veo3": { "10": 10, "15": 15, "25": 25 },
-  "veo3.1": { "10": 12, "15": 18, "25": 28 },
-  "veo3.1-pro": { "10": 15, "15": 20, "25": 30 },
-  "veo3.1-components": { "10": 18, "15": 22, "25": 32 },
+  // sora-2: 成本￥0.07，定价2积分（￥0.7，10倍利润，用于引流）
+  "sora-2": { "10": 2, "15": 2, "25": 2 },
+  // sora-2-pro: 成本￥2.8，定价15积分（￥5.25，1.9倍利润）
+  "sora-2-pro": { "10": 15, "15": 15, "25": 15 },
+  // veo3: 成本￥0.7，定价3积分（￥1.05，1.5倍利润）
+  "veo3": { "10": 3, "15": 3, "25": 3 },
+  // veo3.1: 成本￥0.7，定价3积分（￥1.05，1.5倍利润）
+  "veo3.1": { "10": 3, "15": 3, "25": 3 },
+  // veo3.1-pro: 成本￥3.5，定价18积分（￥6.3，1.8倍利润）
+  "veo3.1-pro": { "10": 18, "15": 18, "25": 18 },
+  // veo3.1-components: 成本￥0.7，定价3积分（￥1.05，1.5倍利润）
+  "veo3.1-components": { "10": 3, "15": 3, "25": 3 },
 }
 
 export default function VideoGeneratePage() {
