@@ -417,15 +417,6 @@ export default function VideoGeneratePage() {
       return
     }
 
-    // Check if veo3.1 or veo3.1-pro requires start and end frames
-    const selectedModel = models.find(m => m.id === form.model)
-    if (selectedModel?.supportsStartEndFrames) {
-      if (!form.startFrameUrl || !form.endFrameUrl) {
-        setError("该模型需要上传首帧和尾帧图片")
-        return
-      }
-    }
-
     const creditsNeeded = calculateCredits()
     if (creditsNeeded > creditsBalance) {
       setError("积分不足，请充值后再试")
@@ -443,10 +434,16 @@ export default function VideoGeneratePage() {
       }
 
       // Handle different image requirements based on model
+      const selectedModel = models.find(m => m.id === form.model)
+
       if (selectedModel?.supportsStartEndFrames) {
-        // veo3.1 and veo3.1-pro: use start_frame_url and end_frame_url
-        inputParams.start_frame_url = form.startFrameUrl
-        inputParams.end_frame_url = form.endFrameUrl
+        // veo3.1 and veo3.1-pro: use start_frame_url and end_frame_url (optional)
+        if (form.startFrameUrl) {
+          inputParams.start_frame_url = form.startFrameUrl
+        }
+        if (form.endFrameUrl) {
+          inputParams.end_frame_url = form.endFrameUrl
+        }
       } else if (selectedModel?.supportsThreeReferences) {
         // veo3.1-components: use reference_images array
         const validReferences = form.referenceImages.filter(url => url !== "")
@@ -531,16 +528,14 @@ export default function VideoGeneratePage() {
               {(() => {
                 const selectedModel = models.find(m => m.id === form.model)
 
-                // veo3.1 and veo3.1-pro: Start and End frames
+                // veo3.1 and veo3.1-pro: Start and End frames (optional)
                 if (selectedModel?.supportsStartEndFrames) {
                   return (
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-sm font-medium mb-2">
-                          <span className="text-error">*</span> 首帧图片
-                        </label>
+                        <label className="block text-sm font-medium mb-2">首帧图片（可选）</label>
                         <p className="text-sm text-foreground-muted mb-2">
-                          上传视频的第一帧图片
+                          上传视频的第一帧图片，可提升生成效果
                         </p>
 
                         {selectedStartFrame.preview ? (
@@ -593,11 +588,9 @@ export default function VideoGeneratePage() {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium mb-2">
-                          <span className="text-error">*</span> 尾帧图片
-                        </label>
+                        <label className="block text-sm font-medium mb-2">尾帧图片（可选）</label>
                         <p className="text-sm text-foreground-muted mb-2">
-                          上传视频的最后一帧图片
+                          上传视频的最后一帧图片，可提升生成效果
                         </p>
 
                         {selectedEndFrame.preview ? (
@@ -650,7 +643,7 @@ export default function VideoGeneratePage() {
                       </div>
 
                       <p className="text-xs text-foreground-muted">
-                        支持 JPG、PNG、WEBP 格式，最大10MB
+                        支持 JPG、PNG、WEBP 格式，最大10MB。首尾帧同时上传可获得最佳效果。
                       </p>
                     </div>
                   )
