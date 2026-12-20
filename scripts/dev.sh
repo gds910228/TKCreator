@@ -37,10 +37,19 @@ if [ ! -x "$ROOT/TKCreator-web/node_modules/.bin/next" ]; then
 fi
 
 # 3. Front-end first, so the preview's app port is the user-facing app.
-app_healthy() {
-  curl -fsS "http://127.0.0.1:$APP_PORT/" >/dev/null 2>&1
+#    Readiness is judged on "the server answered" rather than "the answer was
+#    200": Next.js answers the very first request with a transient 500 while
+#    it finishes compiling, which must not be mistaken for a failed start.
+http_code() {
+  curl -s -o /dev/null -m 15 -w "%{http_code}" "http://127.0.0.1:$APP_PORT/" 2>/dev/null || echo 000
 }
-if app_healthy; then
+app_responsive() {
+  [ "$(http_code)" != "000" ]
+}
+app_healthy() {
+  [ "$(http_code)" = "200" ]
+}
+if app_responsive; then
   echo "[dev] reusing front-end already listening on $APP_PORT"
   WEB_PID=""
 else
@@ -53,18 +62,27 @@ else
   ) >"$LOG_DIR/web.log" 2>&1 &
   WEB_PID=$!
   for _ in $(seq 1 90); do
-    if app_healthy; then
+    if app_responsive; then
       break
     fi
     sleep 1
   done
-  if ! app_healthy; then
+  if ! app_responsive; then
     echo "[dev] ERROR: front-end did not start; last log lines:" >&2
     tail -n 40 "$LOG_DIR/web.log" >&2 || true
     exit 1
   fi
 fi
-echo "[dev] front-end healthy on http://127.0.0.1:$APP_PORT"
+
+# Warm the first page so the transient compile-time 500 is out of the way before
+# the platform's own readiness probe arrives.
+for _ in $(seq 1 30); do
+  if app_healthy; then
+    break
+  fi
+  sleep 2
+done
+echo "[dev] front-end serving on http://127.0.0.1:$APP_PORT (http $(http_code))"
 
 # 4. Backend (idempotent: reuse an already healthy instance).
 api_healthy() {
