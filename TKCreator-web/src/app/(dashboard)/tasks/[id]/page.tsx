@@ -63,11 +63,15 @@ export default function TaskDetailPage() {
     fetchTask()
   }, [taskId])
 
+  // Set when a browser/embedded preview blocks the automatic download, so the
+  // user gets an explicit, clickable way out instead of a silent no-op.
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null)
+
   const handleDownload = async (url: string, index: number = 0) => {
     try {
       console.log(`[Download] Starting download for image ${index + 1}:`, url)
 
-      const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+      const API_BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
       let downloadUrl = url
 
       // 判断是本地URL还是远程URL
@@ -113,9 +117,9 @@ export default function TaskDetailPage() {
       console.log(`[Download] Success for image ${index + 1}`)
     } catch (error) {
       console.error(`[Download] Error for image ${index + 1}:`, error)
-      // Fallback: open in new tab
-      console.warn(`[Download] Falling back to window.open for image ${index + 1}`)
-      window.open(url, '_blank')
+      // No automatic pop-up: browsers inside an embedded preview block it
+      // silently. Surface an explicit "open in a new tab" affordance instead.
+      setFallbackUrl(url)
     }
   }
 
@@ -283,6 +287,21 @@ export default function TaskDetailPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {fallbackUrl && (
+                    <div className="mb-4 rounded-lg border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm text-yellow-200">
+                      当前环境未允许自动保存文件，请
+                      <a
+                        className="mx-1 font-medium underline"
+                        href={fallbackUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        在新标签页打开
+                      </a>
+                      后手动保存。
+                    </div>
+                  )}
+
                   {/* Images Grid */}
                   <div className="grid grid-cols-1 gap-4">
                     {task.output_urls.map((url: string, index: number) => (

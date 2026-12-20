@@ -1,6 +1,9 @@
 import { ApiError } from './client'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+// Empty means same-origin: the Next.js dev server proxies /api/v1 to the
+// backend (see next.config.js rewrites). A hard-coded localhost fallback would
+// break every request whenever the app is opened from the platform preview.
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
 
 export interface Asset {
   id: string

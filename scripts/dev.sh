@@ -38,7 +38,16 @@ fi
 
 # ---------------------------------------------------------------- port helpers
 http_code() {
-  curl -s -o /dev/null -m 15 -w "%{http_code}" "http://127.0.0.1:$APP_PORT/" 2>/dev/null || echo 000
+  # Only the formatted status is meaningful. A refused connection makes curl
+  # print "000" *and* exit non-zero, and appending a fallback would turn that
+  # into "000000" -- which must never look like a live server.
+  local code
+  code="$(curl -s -o /dev/null -m 15 -w "%{http_code}" "http://127.0.0.1:$APP_PORT/" 2>/dev/null || true)"
+  code="${code: -3}"
+  case "$code" in
+    [1-5][0-9][0-9]) printf '%s' "$code" ;;
+    *) printf '000' ;;
+  esac
 }
 # "answered" rather than "answered 200": Next.js replies 500 to the very first
 # request while it finishes compiling, which must not look like a failed start.

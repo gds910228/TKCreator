@@ -55,20 +55,30 @@ export const FALLBACK_GENERATION_CONFIG: GenerationConfig = {
   watermarkDefault: false, // 与后端 settings.GENERATION_WATERMARK 默认值保持一致
   source: 'fallback',
 }
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
 
 /**
  * 读取生成配置（通道 / 允许时长 / 水印默认值）。
  * 尚未有稳定的后端配置接口时安全降级到 FALLBACK_GENERATION_CONFIG。
  * 使用原生 fetch（不带 credentials）避免触发全局登出逻辑。
  */
+function currentToken(): string | undefined {
+  try {
+    if (typeof window === 'undefined') return undefined
+    return window.localStorage.getItem('token') || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function getGenerationConfig(): Promise<GenerationConfig> {
   try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = controller ? setTimeout(() => controller.abort(), 3000) : null
+    const token = currentToken()
     const response = await fetch(`${API_BASE_URL}/api/v1/generation/config`, {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(controller ? { signal: controller.signal } : {}),
     })
     if (timer) clearTimeout(timer)

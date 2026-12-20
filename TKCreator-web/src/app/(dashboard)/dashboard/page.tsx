@@ -197,7 +197,7 @@ export default function DashboardPage() {
       userExists: !!user
     })
 
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+    const API_BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
 
     // 下载所有图片
     for (let index = 0; index < urls.length; index++) {
