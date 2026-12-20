@@ -73,6 +73,14 @@ class Settings(BaseSettings):
     INITIAL_CREDITS: int = 20
     CREDITS_EXPIRE_DAYS: int = 30
 
+    # Managed Prometheus (VMP) workspace used for application metrics. These
+    # come from the platform-provisioned environment, not from os.environ, so
+    # they must be declared here to be readable at runtime.
+    VMP_WRITE_ENDPOINT: Optional[str] = None
+    VMP_QUERY_ENDPOINT: Optional[str] = None
+    VMP_BEARER_TOKEN: Optional[str] = None
+    VMP_JOB: str = "tkcreator-api"
+
     # Task configuration
     MAX_CONCURRENT_TASKS: int = 5
     TASK_TIMEOUT_SECONDS: int = 600

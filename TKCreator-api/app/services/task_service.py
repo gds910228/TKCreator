@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from supabase import Client, create_client
 
 from app.config import settings
+from app.core import metrics
 from app.core.exceptions import (
     AIServiceException,
     AppException,
@@ -117,6 +118,7 @@ class TaskService:
         metadata["credits_refunded"] = True
         metadata["credits_refunded_at"] = _now()
         metadata["credits_refund_reason"] = reason
+        metrics.credits_refunded(str(task.get("channel") or "unknown"))
         return metadata
 
     async def _patch_failed(
@@ -133,6 +135,7 @@ class TaskService:
             "error_message": error_message[:2000],
             "completed_at": _now(),
         }
+        metrics.task_failed(str(task.get("channel") or "unknown"), error_code)
         if refund_reason:
             refunded = await self._refund_credits(task, refund_reason)
             if refunded is not None:
@@ -207,6 +210,7 @@ class TaskService:
         )
         await self._charge_credits(task)
         self._update_task(task["id"], {"status": "processing", "started_at": _now()})
+        metrics.task_created(provider.channel, task_type)
 
         concurrency = max(1, min(quantity, int(settings.MAX_CONCURRENT_TASKS or 1)))
         semaphore = asyncio.Semaphore(concurrency)
@@ -288,6 +292,8 @@ class TaskService:
             metadata["partial_failures"] = failures
             patch["error_code"] = "PARTIAL_FAILURE"
             patch["error_message"] = "部分图片生成失败：" + "；".join(failures[:3])
+            metrics.task_failed(provider.channel, "PARTIAL_FAILURE")
+        metrics.task_completed(provider.channel, task_type)
         return self._update_task(task["id"], patch) or {**task, **patch}
 
     # ------------------------------------------------------------- video tasks
@@ -396,6 +402,7 @@ class TaskService:
             raise AIServiceException(message, error_code="VIDEO_SUBMIT_FAILED", status_code=502) from exc
 
         db_status = _normalise_status(submitted.raw_status)
+        metrics.task_created(provider.channel, task_type)
         patch = {
             "status": db_status,
             "external_task_id": str(submitted.external_id)[:100],
@@ -452,10 +459,12 @@ class TaskService:
                     update["error_message"] = f"结果已保留上游链接，长期存储失败：{exc}"
                 update["progress"] = 100
                 update["completed_at"] = _now()
+                metrics.task_completed(provider.channel, str(task.get("task_type") or "unknown"))
             elif db_status == "failed":
                 update["error_code"] = "UPSTREAM_FAILED"
                 update["error_message"] = poll.error or "上游生成失败"
                 update["completed_at"] = _now()
+                metrics.task_failed(provider.channel, "UPSTREAM_FAILED")
                 refunded = await self._refund_credits(task, "生成失败退还积分")
                 if refunded is not None:
                     update["metadata"] = {**update["metadata"], **refunded}
@@ -491,6 +500,7 @@ class TaskService:
             "error_code": "TASK_CANCELLED",
             "error_message": "任务已由用户取消",
         }
+        metrics.task_cancelled(str(task.get("channel") or "unknown"))
         updated = self._update_task(task_id, patch)
         return updated or {**task, **patch}
 
