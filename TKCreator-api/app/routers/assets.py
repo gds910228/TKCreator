@@ -11,6 +11,8 @@ from app.schemas.user import (
 )
 from app.services import asset_service
 from app.services.storage_service import storage_service
+import uuid as uuid_module
+
 from app.core.security import get_current_user
 from app.config import settings
 
@@ -26,6 +28,15 @@ def _is_allowed_upload(mime_type: str) -> bool:
     if mime_type.startswith(("image/", "video/", "audio/")):
         return mime_type != "image/svg+xml"
     return False
+
+
+def _is_uuid(value: str) -> bool:
+    """Guard the primary-key lookups so a malformed id answers 404, not 500."""
+    try:
+        uuid_module.UUID(str(value))
+        return True
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
 def _asset_type_for(mime_type: str) -> str:
@@ -159,6 +170,8 @@ async def get_asset(
     current_user: dict = Depends(get_current_user)
 ):
     """Get details of a specific asset"""
+    if not _is_uuid(asset_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
     asset = await asset_service.get_asset(asset_id, current_user["id"])
     if not asset:
         raise HTTPException(
@@ -173,6 +186,13 @@ async def delete_asset(
     asset_id: str,
     current_user: dict = Depends(get_current_user)
 ):
-    """Delete an asset"""
-    await asset_service.delete_asset(asset_id, current_user["id"])
+    """Delete an asset owned by the caller (404 when nothing was deleted)."""
+    if not _is_uuid(asset_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="素材不存在或不属于当前用户")
+    deleted = await asset_service.delete_asset(asset_id, current_user["id"])
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="素材不存在或不属于当前用户",
+        )
     return {"success": True, "message": "Asset deleted"}

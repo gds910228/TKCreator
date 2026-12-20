@@ -1,3 +1,4 @@
+import uuid as uuid_module
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,6 +15,15 @@ router = APIRouter()
 # "/api/v1/tasks" is served directly instead of answering a 307 redirect
 # (which is fragile through cross-origin proxies). The slash variant stays
 # available for older callers but is kept out of the OpenAPI schema.
+
+
+def _is_uuid(value: str) -> bool:
+    """Guard primary-key lookups: a malformed task id answers 404, not 500."""
+    try:
+        uuid_module.UUID(str(value))
+        return True
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
 def _as_bool(value, default: Optional[bool] = None) -> Optional[bool]:
@@ -148,6 +158,8 @@ async def get_tasks(
 @router.get("/{task_id}", response_model=TaskResponse)
 async def get_task(task_id: str, current_user: dict = Depends(get_current_user)):
     """Get task details and result (also refreshes long-running tasks)."""
+    if not _is_uuid(task_id):
+        raise HTTPException(status_code=404, detail="Task not found")
     try:
         task = await task_service.get_task_status(task_id, current_user["id"])
         if not task:
@@ -167,6 +179,8 @@ async def get_task(task_id: str, current_user: dict = Depends(get_current_user))
 @router.get("/{task_id}/status", response_model=dict)
 async def get_task_status_endpoint(task_id: str, current_user: dict = Depends(get_current_user)):
     """Lightweight task status for polling."""
+    if not _is_uuid(task_id):
+        raise HTTPException(status_code=404, detail="Task not found")
     try:
         task = await task_service.get_task_status(task_id, current_user["id"])
         if not task:
@@ -195,6 +209,8 @@ async def get_task_status_endpoint(task_id: str, current_user: dict = Depends(ge
 @router.delete("/{task_id}", response_model=TaskResponse)
 async def cancel_task(task_id: str, current_user: dict = Depends(get_current_user)):
     """Cancel a pending/queued/processing task and refund its credits."""
+    if not _is_uuid(task_id):
+        raise HTTPException(status_code=404, detail="Task not found")
     try:
         return await task_service.cancel_task(task_id, current_user["id"])
     except AppException:
