@@ -17,6 +17,14 @@ import {
 import { Button, Card, CardContent } from "@/components/ui"
 import { tasksApi } from "@/lib/api"
 
+// Rendered when a generated result cannot be loaded. Kept inline so a missing
+// placeholder file can never turn into a repeated 404 request.
+const FALLBACK_IMAGE_DATA_URI =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="100%" height="100%" fill="#111827"/><text x="50%" y="50%" fill="#9ca3af" font-size="16" text-anchor="middle" dominant-baseline="middle">结果不可用</text></svg>'
+  )
+
 const statusConfig = {
   pending: { label: "等待中", color: "text-warning", icon: Clock },
   queued: { label: "排队中", color: "text-info", icon: Clock },
@@ -314,7 +322,10 @@ export default function TaskDetailPage() {
                               alt={`Generated ${index + 1}`}
                               className="w-full h-full object-cover"
                               onError={(e) => {
-                                e.currentTarget.src = "/placeholder.png"
+                                // Inline data URI instead of a placeholder file, and
+                                // clear the handler so a failure cannot loop.
+                                e.currentTarget.onerror = null
+                                e.currentTarget.src = FALLBACK_IMAGE_DATA_URI
                               }}
                             />
                           </div>

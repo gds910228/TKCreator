@@ -85,15 +85,41 @@ export async function getGenerationConfig(): Promise<GenerationConfig> {
     if (!response.ok) return FALLBACK_GENERATION_CONFIG
 
     const data = await response.json()
-    const durations = Array.isArray(data?.durations)
-      ? data.durations
-          .map((d: any) =>
-            typeof d === 'number'
-              ? { id: String(d), name: `${d} 秒`, seconds: d }
-              : { id: String(d.seconds ?? d.id), name: d.name ?? `${d.seconds} 秒`, seconds: Number(d.seconds) }
-          )
-          .filter((d: any) => Number.isFinite(d.seconds))
-      : []
+
+    // The backend publishes durations per video model
+    // ({ "<model>": [2, 3, ...] }); an array form is also accepted. The front-end
+    // must understand both, otherwise the UI silently keeps its own defaults
+    // while claiming the values came from the backend.
+    const toOption = (value: any) => {
+      if (typeof value === 'number') return { id: String(value), name: `${value} 秒`, seconds: value }
+      if (value && typeof value === 'object') {
+        const seconds = Number(value.seconds ?? value.id)
+        return Number.isFinite(seconds)
+          ? { id: String(seconds), name: value.name ?? `${seconds} 秒`, seconds }
+          : null
+      }
+      const seconds = Number(value)
+      return Number.isFinite(seconds) && String(value).trim() !== ''
+        ? { id: String(seconds), name: `${seconds} 秒`, seconds }
+        : null
+    }
+
+    const collectSeconds = (value: any): number[] => {
+      if (Array.isArray(value)) return value.map((v) => Number(v?.seconds ?? v)).filter(Number.isFinite)
+      if (value && typeof value === 'object') {
+        const keys = Object.keys(value)
+        const preferred = keys.find((k) => Array.isArray(value[k]))
+        const raw = preferred ? value[preferred] : value
+        return Array.isArray(raw) ? raw.map((v: any) => Number(v?.seconds ?? v)).filter(Number.isFinite) : []
+      }
+      return []
+    }
+
+    const seconds = collectSeconds(data?.durations)
+    const durations = [...new Set(seconds)]
+      .sort((a, b) => a - b)
+      .map((value) => toOption(value))
+      .filter((option): option is { id: string; name: string; seconds: number } => option !== null)
     const channels = Array.isArray(data?.channels)
       ? data.channels.map((c: any) =>
           typeof c === 'string'
@@ -109,7 +135,11 @@ export async function getGenerationConfig(): Promise<GenerationConfig> {
         typeof data?.watermark_default === 'boolean'
           ? data.watermark_default
           : FALLBACK_GENERATION_CONFIG.watermarkDefault,
-      source: 'backend',
+      // Only claim the backend as the source for the parts it actually provided.
+      source:
+        channels.length || durations.length || typeof data?.watermark_default === 'boolean'
+          ? 'backend'
+          : 'fallback',
     }
   } catch {
     return FALLBACK_GENERATION_CONFIG

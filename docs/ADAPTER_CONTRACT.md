@@ -96,3 +96,19 @@ class GenerationProvider(Protocol):
   上游支持取消时一并取消；响应返回最新任务行。
 - 失败任务：`status='failed'` 时写入 `error_code` / `error_message`，`GET /tasks/{id}/status` 与
   `GET /tasks/{id}` 必须返回 `error_message`，前端据此给出明确提示。
+
+## 7. 配置接口负载（`GET /api/v1/generation/config`）
+
+前端读取该接口时需要理解以下真实形状（后端 `app/main.py` 为准）：
+
+- `channels`: 字符串数组，如 `["rabbit", "ark"]`
+- `default_channel`: 字符串
+- `watermark_default`: 布尔
+- `video_modes`: 字符串数组，`first_frame` / `first_last` / `reference_images`
+- `durations`: **对象**，按视频模型分键，值为允许秒数数组，例如
+  `{"doubao-seedance-1-0-pro-fast": [2, 3, ..., 12]}`
+  （前端必须同时兼容对象与数组两种形式，不得在解析失败时静默使用前端默认值却声称来自后端）
+- `video_models` / `image_models`: 对象，按通道分键，值为模型数组
+- `video_credits_cost` / `image_model_costs`: 积分价格
+
+前端只有在真正取得了通道、时长或水印默认值时才把 `source` 标为 `backend`，否则标为 `fallback`。
