@@ -1,0 +1,11 @@
+{
+  "name": "tkcreator",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TKCreator dev entry point: Next.js frontend on 3000 + FastAPI backend on 8000",
+  "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "typecheck": "cd TKCreator-web && npx tsc --noEmit -p tsconfig.json",
+    "test:api": "cd TKCreator-api && python3 -m pytest tests -q"
+  }
+}

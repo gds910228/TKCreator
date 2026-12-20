@@ -76,6 +76,26 @@ export const authApi = {
   }): Promise<{ success: boolean; message: string }> {
     return apiClient.post('/api/v1/auth/change-password', data)
   },
+
+  // Forgot password flow -------------------------------------------------
+  // Step 1: send reset verification code
+  async sendResetCode(phone: string): Promise<{ success: boolean; message: string; dev_code?: string }> {
+    return apiClient.post('/api/v1/auth/reset-password/send-code', { phone })
+  },
+
+  // Step 2: verify reset code
+  async verifyResetCode(phone: string, code: string): Promise<{ success: boolean; message: string }> {
+    return apiClient.post('/api/v1/auth/reset-password/verify', { phone, code })
+  },
+
+  // Step 3: reset password with phone + code + new password
+  async resetPassword(data: {
+    phone: string
+    code: string
+    new_password: string
+  }): Promise<{ success: boolean; message: string }> {
+    return apiClient.post('/api/v1/auth/reset-password', data)
+  },
 }
 
 // Token management

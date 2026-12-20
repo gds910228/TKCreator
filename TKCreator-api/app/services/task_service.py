@@ -1,251 +1,498 @@
-import uuid
+"""
+Task service: generation channels, credits, cancellation and failure reporting.
+
+Flow (both channels):
+1. insert the task row as ``pending`` and record the channel/provider,
+2. deduct credits through the Supabase RPC (check + deduct in one transaction),
+3. call the provider (rabbit or ark) through the channel registry,
+4. persist results into object storage and finish the row, or
+   mark it ``failed`` with ``error_code``/``error_message`` and refund the credits.
+
+Credits are refunded once per task (guarded by ``metadata.credits_refunded``) on
+generation failure, poll-reported failure and cancellation.
+"""
+
+from __future__ import annotations
+
+import asyncio
 import logging
-from datetime import datetime
-from typing import Optional, Dict, Any, List
-from supabase import create_client, Client
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from supabase import Client, create_client
+
 from app.config import settings
-from app.services.ai_generation_service import ai_service
+from app.core.exceptions import (
+    AIServiceException,
+    AppException,
+    InsufficientCreditsException,
+    TaskNotFoundException,
+)
+from app.services import credit_service
+from app.services.providers.base import ImageGenRequest, VideoGenRequest
+from app.services.providers.registry import get_provider
 from app.services.storage_service import storage_service
-from app.core.exceptions import handle_ai_service_error, AIServiceException
 
 logger = logging.getLogger(__name__)
 
-# Initialize Supabase client
-supabase: Client = create_client(
-    settings.SUPABASE_URL,
-    settings.SUPABASE_SERVICE_KEY
-)
+supabase: Client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+
+# Per-image credit prices (kept identical to the pre-refactor rabbit pricing).
+IMAGE_MODEL_COSTS = {
+    "nano-banana": 2,
+    "nano-banana-pro": 3,
+    "nano-banana-pro-2k": 4,
+    "nano-banana-pro-4k": 5,
+    "flux-kontext-pro": 3,
+    "flux-kontext-max": 5,
+    "doubao-seedream-4-5-251128": 3,
+}
+DEFAULT_IMAGE_COST = 2
+VIDEO_CREDITS_COST = 5
+
+ACTIVE_STATUSES = ("pending", "queued", "processing", "in_progress")
+TERMINAL_STATUSES = ("completed", "failed", "cancelled")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def image_cost(model: str, quantity: int) -> int:
+    return IMAGE_MODEL_COSTS.get(model, DEFAULT_IMAGE_COST) * max(int(quantity or 1), 1)
+
+
+def _metadata(payload: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    return dict(payload or {})
+
 
 class TaskService:
-    async def create_video_task(self, user_id: str, prompt: str, model: str = "sora-2", seconds: str = "10", size: str = "1280x720", input_reference_url: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Create a video generation task
-        """
-        # 1. Deduct credits (Mocking credit cost for now, e.g. 5 credits)
-        credits_cost = 5
-        # TODO: Implement actual credit deduction logic if not already present in DB RPC
-        
-        # 2. Call AI Service
+    # ------------------------------------------------------------------ helpers
+    def _insert_task(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        response = supabase.table("video_tasks").insert(payload).execute()
+        return response.data[0]
+
+    def _update_task(self, task_id: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        response = supabase.table("video_tasks").update(patch).eq("id", task_id).execute()
+        return response.data[0] if response.data else None
+
+    async def _charge_credits(self, task: Dict[str, Any]) -> None:
+        """Check + deduct in a single RPC; a failure marks the task as failed."""
+        cost = int(task.get("credits_cost") or 0)
+        if cost <= 0:
+            return
+        await credit_service.get_credits(task["user_id"])  # ensures a credits row
         try:
-            ai_response = await ai_service.generate_video(
-                prompt=prompt,
-                model=model,
-                seconds=seconds,
-                size=size,
-                input_reference_url=input_reference_url
+            await credit_service.deduct_credits(
+                task["user_id"],
+                cost,
+                task_id=task["id"],
+                description=f"任务 {task['id']} 消耗积分",
             )
-            external_task_id = ai_response.get("id")
-            status = ai_response.get("status", "pending")
-        except Exception as e:
-            logger.error(f"Failed to call AI service: {e}")
-            # Convert to user-friendly exception
-            friendly_error = handle_ai_service_error(e)
-            raise friendly_error
+        except Exception as exc:  # noqa: BLE001 - re-raised as a typed error
+            text = str(exc)
+            if "Insufficient credits" in text:
+                balance = await credit_service.get_balance(task["user_id"])
+                await self._patch_failed(task, "INSUFFICIENT_CREDITS", "积分不足，无法创建任务")
+                raise InsufficientCreditsException(required=cost, available=balance) from exc
+            raise
 
-        # 3. Create task in DB
-        task_data = {
-            "user_id": user_id,
-            "task_type": "video_model",
-            "model": model,
-            "input_params": {
-                "prompt": prompt,
-                "seconds": seconds,
-                "size": size,
-                "input_reference_url": input_reference_url
-            },
-            "credits_cost": credits_cost,
-            "status": status,
-            "external_task_id": external_task_id,
-            "metadata": ai_response
+    async def _refund_credits(self, task: Dict[str, Any], reason: str) -> Optional[Dict[str, Any]]:
+        """Refund a task's credits exactly once; returns the metadata patch."""
+        cost = int(task.get("credits_cost") or 0)
+        metadata = _metadata(task.get("metadata"))
+        if cost <= 0 or metadata.get("credits_refunded"):
+            return None
+        try:
+            await credit_service.add_credits(
+                task["user_id"],
+                cost,
+                "refund",
+                description=f"{reason}：任务 {task['id']}",
+            )
+        except Exception as exc:  # noqa: BLE001 - refund must not mask the real error
+            logger.error("Failed to refund task %s: %s", task["id"], exc)
+            return None
+        metadata["credits_refunded"] = True
+        metadata["credits_refunded_at"] = _now()
+        metadata["credits_refund_reason"] = reason
+        return metadata
+
+    async def _patch_failed(
+        self,
+        task: Dict[str, Any],
+        error_code: str,
+        error_message: str,
+        refund_reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        metadata = _metadata(task.get("metadata"))
+        patch: Dict[str, Any] = {
+            "status": "failed",
+            "error_code": error_code[:50],
+            "error_message": error_message[:2000],
+            "completed_at": _now(),
+        }
+        if refund_reason:
+            refunded = await self._refund_credits(task, refund_reason)
+            if refunded is not None:
+                metadata = refunded
+        patch["metadata"] = metadata
+        updated = self._update_task(task["id"], patch)
+        logger.warning("Task %s failed: %s (%s)", task["id"], error_message, error_code)
+        return updated or {**task, **patch}
+
+    async def _mark_failed(self, task: Dict[str, Any], error_code: str, error_message: str) -> Dict[str, Any]:
+        return await self._patch_failed(task, error_code, error_message, refund_reason="生成失败退还积分")
+
+    @staticmethod
+    async def _persist_media(
+        provider,
+        url: str,
+        filename: str,
+        content_type: Optional[str],
+        task: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Download a provider URL and store it in long-lived object storage."""
+        content = await provider.download(url)
+        saved = await storage_service.save_file_persistent(
+            content,
+            filename,
+            content_type,
+            user_id=task.get("user_id"),
+            task_id=task.get("id"),
+        )
+        saved["provider_url"] = url
+        return saved
+
+    # ------------------------------------------------------------- image tasks
+    async def create_image_task(
+        self,
+        user_id: str,
+        prompt: str,
+        model: str = "nano-banana",
+        size: str = "1:1",
+        quantity: int = 1,
+        input_reference_urls: Optional[List[str]] = None,
+        channel: Optional[str] = None,
+        watermark: Optional[bool] = None,
+        task_type: str = "image_model",
+    ) -> Dict[str, Any]:
+        provider = get_provider(channel)
+        quantity = max(int(quantity or 1), 1)
+        reference_images = list(input_reference_urls or [])
+        watermark_value = bool(settings.GENERATION_WATERMARK if watermark is None else watermark)
+        cost = image_cost(model, quantity)
+
+        input_params = {
+            "prompt": prompt,
+            "size": size,
+            "quantity": quantity,
+            "input_reference_urls": reference_images,
+            "channel": provider.channel,
+            "watermark": watermark_value,
         }
 
-        response = supabase.table("video_tasks").insert(task_data).execute()
-        return response.data[0]
+        task = self._insert_task(
+            {
+                "user_id": user_id,
+                "task_type": task_type,
+                "model": model,
+                "channel": provider.channel,
+                "status": "pending",
+                "input_params": input_params,
+                "credits_cost": cost,
+                "metadata": {"provider": provider.channel},
+            }
+        )
+        await self._charge_credits(task)
+        self._update_task(task["id"], {"status": "processing", "started_at": _now()})
 
-    async def create_image_task(self, user_id: str, prompt: str, model: str = "nano-banana", size: str = "1:1", quantity: int = 1, input_reference_urls: Optional[List[str]] = None) -> Dict[str, Any]:
-        """
-        Create an image generation task
+        concurrency = max(1, min(quantity, int(settings.MAX_CONCURRENT_TASKS or 1)))
+        semaphore = asyncio.Semaphore(concurrency)
 
-        Supported models:
-        - Nano Banana: nano-banana, nano-banana-pro, nano-banana-pro-2k, nano-banana-pro-4k
-        - Flux Kontext: flux-kontext-pro, flux-kontext-max
-
-        Note: Rabbit API doesn't support quantity parameter.
-        We make concurrent requests to generate multiple images.
-        """
-        # 根据模型和生成数量计算积分
-        model_costs = {
-            "nano-banana": 2,
-            "nano-banana-pro": 3,
-            "nano-banana-pro-2k": 4,
-            "nano-banana-pro-4k": 5,
-            "flux-kontext-pro": 3,
-            "flux-kontext-max": 5,
-        }
-        base_cost = model_costs.get(model, 2)
-        credits_cost = base_cost * quantity  # 根据数量计算总积分
-
-        logger.info(f"[DEBUG] Image generation: quantity={quantity}, cost={base_cost}×{quantity}={credits_cost}")
+        async def generate_one(_index: int):
+            async with semaphore:
+                return await provider.generate_image(
+                    ImageGenRequest(
+                        prompt=prompt,
+                        model=model,
+                        size=size,
+                        reference_images=reference_images,
+                        watermark=watermark_value,
+                    )
+                )
 
         try:
-            # 并发调用多次API生成多张图片
-            import asyncio
-            tasks = []
-            for i in range(quantity):
-                task = ai_service.generate_image(
-                    prompt=prompt,
-                    model=model,
-                    size=size,
-                    input_reference_urls=input_reference_urls
-                )
-                tasks.append(task)
+            outcomes = await asyncio.wait_for(
+                asyncio.gather(*[generate_one(index) for index in range(quantity)], return_exceptions=True),
+                timeout=float(settings.TASK_TIMEOUT_SECONDS or 600),
+            )
+        except asyncio.TimeoutError:
+            message = f"生成超时（超过 {settings.TASK_TIMEOUT_SECONDS} 秒未返回）"
+            await self._mark_failed(task, "GENERATION_TIMEOUT", message)
+            raise AIServiceException(message, error_code="GENERATION_TIMEOUT", status_code=504)
 
-            # 并发执行所有请求
-            logger.info(f"[DEBUG] Starting {quantity} concurrent image generation requests...")
-            ai_responses = await asyncio.gather(*tasks, return_exceptions=True)
-            logger.info(f"[DEBUG] All requests completed. Responses: {len(ai_responses)}")
+        output_urls: List[str] = []
+        failures: List[str] = []
+        provider_payloads: List[Any] = []
+        stored: List[Dict[str, Any]] = []
+        external_task_id: Optional[str] = None
 
-            # 收集所有成功的响应中的图片URL
-            output_urls = []
-            for idx, response in enumerate(ai_responses):
-                if isinstance(response, Exception):
-                    logger.error(f"[ERROR] Request {idx+1} failed: {response}")
-                    continue
+        for index, outcome in enumerate(outcomes):
+            if isinstance(outcome, BaseException):
+                failures.append(f"第 {index + 1} 张：{outcome}")
+                continue
+            provider_payloads.append(getattr(outcome, "raw", None))
+            if external_task_id is None and getattr(outcome, "provider_task_id", None):
+                external_task_id = outcome.provider_task_id
+            for url in list(getattr(outcome, "urls", []) or []):
+                try:
+                    saved = await self._persist_media(
+                        provider,
+                        url,
+                        f"{model}_{uuid.uuid4().hex[:8]}_{index}.png",
+                        "image/png",
+                        task,
+                    )
+                    output_urls.append(saved["url"])
+                    stored.append(saved)
+                    if saved.get("warning"):
+                        logger.warning("Task %s storage fallback: %s", task["id"], saved["warning"])
+                except Exception as exc:  # noqa: BLE001 - keep the user-visible artifact
+                    logger.error("Failed to persist image for task %s: %s", task["id"], exc)
+                    failures.append(f"第 {index + 1} 张保存失败：{exc}")
+                    output_urls.append(url)
 
-                logger.info(f"========================================")
-                logger.info(f"[RABBIT API COMPLETE RESPONSE - Image {idx+1}]")
-                logger.info(f"Full Response: {response}")
-                if isinstance(response, dict):
-                    logger.info(f"Response Keys: {list(response.keys())}")
-                    if "data" in response and len(response["data"]) > 0:
-                        logger.info(f"Data items: {len(response['data'])}")
-                        logger.info(f"First data item: {response['data'][0]}")
-                logger.info(f"========================================")
+        if not output_urls:
+            detail = "；".join(failures[:3]) if failures else "上游未返回任何可用图片"
+            message = f"图片生成失败：{detail}"
+            await self._mark_failed(task, "IMAGE_GENERATION_FAILED", message)
+            raise AIServiceException(message, error_code="IMAGE_GENERATION_FAILED", status_code=502)
 
-                # 提取图片URL
-                if isinstance(response, dict) and "data" in response and isinstance(response["data"], list) and len(response["data"]) > 0:
-                    for data_item in response["data"]:
-                        if isinstance(data_item, dict) and "url" in data_item:
-                            image_url = data_item["url"]
-                            logger.info(f"[FOUND] Image {idx+1} URL: {image_url}")
+        metadata: Dict[str, Any] = {
+            "provider": provider.channel,
+            "provider_responses": provider_payloads,
+            "stored": stored,
+        }
+        patch: Dict[str, Any] = {
+            "status": "completed",
+            "progress": 100,
+            "output_urls": output_urls,
+            "metadata": metadata,
+            "completed_at": _now(),
+        }
+        if external_task_id:
+            patch["external_task_id"] = external_task_id[:100]
+        if failures:
+            metadata["partial_failures"] = failures
+            patch["error_code"] = "PARTIAL_FAILURE"
+            patch["error_message"] = "部分图片生成失败：" + "；".join(failures[:3])
+        return self._update_task(task["id"], patch) or {**task, **patch}
 
-                            try:
-                                # 下载并保存到本地
-                                logger.info(f"[DOWNLOAD] Starting download for image {idx+1}...")
-                                image_content = await ai_service.download_file(image_url)
-                                logger.info(f"[SUCCESS] Image downloaded, size: {len(image_content)} bytes")
+    # ------------------------------------------------------------- video tasks
+    async def create_video_task(
+        self,
+        user_id: str,
+        prompt: str,
+        model: str = "sora-2",
+        seconds: str = "10",
+        size: str = "1280x720",
+        input_reference_url: Optional[str] = None,
+        channel: Optional[str] = None,
+        watermark: Optional[bool] = None,
+        task_type: str = "video_model",
+        mode: Optional[str] = None,
+        first_frame_url: Optional[str] = None,
+        last_frame_url: Optional[str] = None,
+        reference_image_urls: Optional[List[str]] = None,
+        duration_seconds: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        provider = get_provider(channel)
+        watermark_value = bool(settings.GENERATION_WATERMARK if watermark is None else watermark)
 
-                                # 保存到本地存储
-                                filename = f"{model}_{uuid.uuid4()[:8]}_{idx}.png"
-                                local_url = await storage_service.save_file(image_content, filename, "image/png")
-                                output_urls.append(local_url)
-                                logger.info(f"[SUCCESS] Image saved locally: {local_url}")
-                            except Exception as e:
-                                logger.error(f"[ERROR] Failed to download/save image {idx+1}: {e}", exc_info=True)
-                                # Fallback to remote URL
-                                output_urls.append(image_url)
-                                logger.warning(f"[FALLBACK] Using remote URL for image {idx+1}")
+        # Duration: the explicit request wins, otherwise the legacy "seconds"
+        # field is honoured, otherwise the provider applies the model minimum.
+        duration_value = duration_seconds
+        if duration_value is None and seconds not in (None, ""):
+            try:
+                duration_value = int(float(str(seconds)))
+            except (TypeError, ValueError):
+                duration_value = None
 
-            if not output_urls:
-                raise Exception("所有图片生成请求都失败了")
-
-            logger.info(f"[DEBUG] Total images generated: {len(output_urls)}")
-
-            # 使用第一个响应的ID作为external_task_id
-            first_response = ai_responses[0]
-            if isinstance(first_response, dict):
-                external_task_id = first_response.get("id", str(uuid.uuid4()))
+        reference_images = [url for url in (reference_image_urls or []) if url]
+        if input_reference_url and input_reference_url not in reference_images:
+            if mode == "reference_images":
+                reference_images = [input_reference_url, *reference_images]
             else:
-                external_task_id = str(uuid.uuid4())
-            status = "completed"
+                first_frame_url = first_frame_url or input_reference_url
 
-        except Exception as e:
-            logger.error(f"Failed to call AI service: {e}")
-            # Convert to user-friendly exception
-            friendly_error = handle_ai_service_error(e)
-            raise friendly_error
+        if mode in (None, ""):
+            if reference_images:
+                mode = "reference_images"
+            else:
+                mode = "first_frame"
 
-        task_data = {
-            "user_id": user_id,
-            "task_type": "image_model",
-            "model": model,
-            "input_params": {
-                "prompt": prompt,
-                "size": size,
-                "quantity": quantity,
-                "input_reference_urls": input_reference_urls
-            },
-            "credits_cost": credits_cost,
-            "status": status,
-            "external_task_id": external_task_id,
-            "metadata": {"responses": ai_responses},  # 保存所有响应
-            "output_urls": output_urls  # Save local/remote image URLs
+        if mode == "reference_images" and not reference_images and first_frame_url:
+            reference_images = [first_frame_url]
+            first_frame_url = None
+
+        input_params = {
+            "prompt": prompt,
+            "seconds": str(seconds) if seconds is not None else None,
+            "size": size,
+            "mode": mode,
+            "duration_seconds": duration_value,
+            "channel": provider.channel,
+            "watermark": watermark_value,
+            "first_frame_url": first_frame_url,
+            "last_frame_url": last_frame_url,
+            "reference_image_urls": reference_images,
+            "input_reference_url": input_reference_url,
         }
 
-        logger.info(f"[DEBUG] Task created with output_urls: {output_urls}")
-        logger.info(f"[DEBUG] Total images: {len(output_urls)}")
+        task = self._insert_task(
+            {
+                "user_id": user_id,
+                "task_type": task_type,
+                "model": model,
+                "channel": provider.channel,
+                "status": "pending",
+                "input_params": input_params,
+                "credits_cost": VIDEO_CREDITS_COST,
+                "metadata": {"provider": provider.channel},
+            }
+        )
+        await self._charge_credits(task)
+        self._update_task(task["id"], {"status": "processing", "started_at": _now()})
 
-        response = supabase.table("video_tasks").insert(task_data).execute()
-        return response.data[0]
+        try:
+            submitted = await asyncio.wait_for(
+                provider.submit_video(
+                    VideoGenRequest(
+                        prompt=prompt,
+                        model=model,
+                        size=size,
+                        mode=mode,
+                        duration_seconds=duration_value,
+                        first_frame_url=first_frame_url,
+                        last_frame_url=last_frame_url,
+                        reference_image_urls=reference_images,
+                        watermark=watermark_value,
+                    )
+                ),
+                timeout=float(settings.TASK_TIMEOUT_SECONDS or 600),
+            )
+        except AppException:
+            await self._mark_failed(task, "VIDEO_SUBMIT_FAILED", "视频任务提交失败")
+            raise
+        except asyncio.TimeoutError:
+            message = f"视频提交超时（超过 {settings.TASK_TIMEOUT_SECONDS} 秒未返回）"
+            await self._mark_failed(task, "VIDEO_SUBMIT_TIMEOUT", message)
+            raise AIServiceException(message, error_code="VIDEO_SUBMIT_TIMEOUT", status_code=504)
+        except Exception as exc:  # noqa: BLE001 - surface a user-friendly message
+            message = f"视频任务提交失败：{exc}"
+            await self._mark_failed(task, "VIDEO_SUBMIT_FAILED", message)
+            raise AIServiceException(message, error_code="VIDEO_SUBMIT_FAILED", status_code=502) from exc
 
-    async def get_task_status(self, task_id: str, user_id: str) -> Dict[str, Any]:
-        """
-        Get task status and update if necessary
-        """
-        # 1. Get task from DB
+        db_status = _normalise_status(submitted.raw_status)
+        patch = {
+            "status": db_status,
+            "external_task_id": str(submitted.external_id)[:100],
+            "metadata": {"provider": provider.channel, "provider_submit": submitted.raw, "provider_status": submitted.raw_status},
+            "input_params": {**input_params, "duration_seconds": input_params.get("duration_seconds")},
+        }
+        return self._update_task(task["id"], patch) or {**task, **patch}
+
+    # ----------------------------------------------------------- task lifecycle
+    async def get_task_status(self, task_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         response = supabase.table("video_tasks").select("*").eq("id", task_id).eq("user_id", user_id).execute()
         if not response.data:
             return None
-        
         task = response.data[0]
-        
-        # 2. If status is pending/processing, check with AI service
-        if task["status"] in ["pending", "queued", "processing", "in_progress"]:
-            external_id = task.get("external_task_id")
-            if external_id:
+
+        if task.get("status") in ACTIVE_STATUSES and task.get("external_task_id"):
+            provider = get_provider(task.get("channel"))
+            try:
+                poll = await provider.get_video(task["external_task_id"])
+            except Exception as exc:  # noqa: BLE001 - keep serving the stored row
+                logger.error("Failed to poll task %s: %s", task_id, exc)
+                update = {"error_code": "POLL_FAILED", "error_message": f"查询生成状态失败：{exc}"}
+                updated = self._update_task(task_id, update)
+                return updated or {**task, **update}
+
+            db_status = _normalise_status(poll.status)
+            update: Dict[str, Any] = {
+                "status": db_status,
+                "progress": int(poll.progress or 0),
+                "metadata": {
+                    **_metadata(task.get("metadata")),
+                    "provider": provider.channel,
+                    "provider_poll": poll.raw,
+                },
+            }
+
+            if db_status == "completed" and poll.video_url:
                 try:
-                    ai_status = await ai_service.get_task_status(external_id)
-                    current_status = ai_status.get("status")
-                    
-                    if current_status == "in_progress":
-                        db_status = "processing"
-                    elif current_status == "queued":
-                        db_status = "queued"
-                    elif current_status == "completed":
-                        db_status = "completed"
-                    elif current_status == "failed":
-                        db_status = "failed"
-                    else:
-                        db_status = "pending"
-                    
-                    update_data = {
-                        "status": db_status,
-                        "progress": ai_status.get("progress", 0),
-                        "metadata": ai_status
-                    }
-                    
-                    if db_status == "completed":
-                        video_url = ai_status.get("video_url")
-                        if video_url:
-                            file_content = await ai_service.download_file(video_url)
-                            ext = ".mp4" if task["task_type"] == "video_model" else ".jpg" 
-                            if ".png" in video_url: ext = ".png"
-                            elif ".jpg" in video_url: ext = ".jpg"
-                            elif ".webp" in video_url: ext = ".webp"
-                            
-                            filename = f"{task['id']}{ext}"
-                            local_path = await storage_service.save_file(file_content, filename)
-                            
-                            update_data["output_urls"] = [local_path]
-                            update_data["completed_at"] = datetime.now().isoformat()
-                    
-                    supabase.table("video_tasks").update(update_data).eq("id", task_id).execute()
-                    task.update(update_data)
-                    
-                except Exception as e:
-                    logger.error(f"Error updating task status: {e}")
-        
+                    saved = await self._persist_media(
+                        provider,
+                        poll.video_url,
+                        f"{task_id}.mp4",
+                        "video/mp4",
+                        task,
+                    )
+                    update["output_urls"] = [saved["url"]]
+                    update["metadata"]["stored"] = saved
+                    if saved.get("warning"):
+                        logger.warning("Task %s storage fallback: %s", task_id, saved["warning"])
+                except Exception as exc:  # noqa: BLE001 - keep the provider URL visible
+                    logger.error("Failed to persist video for task %s: %s", task_id, exc)
+                    update["output_urls"] = [poll.video_url]
+                    update["error_code"] = "STORAGE_FALLBACK"
+                    update["error_message"] = f"结果已保留上游链接，长期存储失败：{exc}"
+                update["progress"] = 100
+                update["completed_at"] = _now()
+            elif db_status == "failed":
+                update["error_code"] = "UPSTREAM_FAILED"
+                update["error_message"] = poll.error or "上游生成失败"
+                update["completed_at"] = _now()
+                refunded = await self._refund_credits(task, "生成失败退还积分")
+                if refunded is not None:
+                    update["metadata"] = {**update["metadata"], **refunded}
+
+            updated = self._update_task(task_id, update)
+            return updated or {**task, **update}
+
         return task
+
+    async def cancel_task(self, task_id: str, user_id: str) -> Dict[str, Any]:
+        response = supabase.table("video_tasks").select("*").eq("id", task_id).eq("user_id", user_id).execute()
+        if not response.data:
+            raise TaskNotFoundException(task_id)
+        task = response.data[0]
+
+        if task.get("status") in TERMINAL_STATUSES:
+            raise AppException(
+                status_code=409,
+                detail=f"任务已处于 {task['status']} 状态，无法取消",
+                error_code="TASK_NOT_CANCELLABLE",
+            )
+
+        metadata = _metadata(task.get("metadata"))
+        metadata["cancelled_at"] = _now()
+        refunded = await self._refund_credits(task, "任务取消退还积分")
+        if refunded is not None:
+            metadata = refunded
+
+        patch = {
+            "status": "cancelled",
+            "completed_at": _now(),
+            "metadata": metadata,
+            "error_code": "TASK_CANCELLED",
+            "error_message": "任务已由用户取消",
+        }
+        updated = self._update_task(task_id, patch)
+        return updated or {**task, **patch}
 
     async def get_user_tasks(
         self,
@@ -253,16 +500,13 @@ class TaskService:
         page: int = 1,
         limit: int = 20,
         status: Optional[str] = None,
-        task_type: Optional[str] = None
+        task_type: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Get paginated list of user's tasks"""
         offset = (page - 1) * limit
 
         query = supabase.table("video_tasks").select("*", count="exact").eq("user_id", user_id)
-
         if status:
             query = query.eq("status", status)
-
         if task_type:
             query = query.eq("task_type", task_type)
 
@@ -272,7 +516,27 @@ class TaskService:
             "data": response.data,
             "total": response.count,
             "page": page,
-            "limit": limit
+            "limit": limit,
         }
+
+
+_STATUS_MAP = {
+    "pending": "pending",
+    "queued": "queued",
+    "processing": "processing",
+    "in_progress": "processing",
+    "running": "processing",
+    "completed": "completed",
+    "succeeded": "completed",
+    "success": "completed",
+    "failed": "failed",
+    "error": "failed",
+    "cancelled": "cancelled",
+}
+
+
+def _normalise_status(raw: Any) -> str:
+    return _STATUS_MAP.get(str(raw or "").strip().lower(), "pending")
+
 
 task_service = TaskService()

@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     NANO_BANANA_API_KEY: Optional[str] = None
     FLUX_API_KEY: Optional[str] = None  # Flux原生分组密钥，用于Flux系列模型
 
+    # Generation channels (rabbit = api.tu-zi.com, ark = Volcengine 火山方舟)
+    GENERATION_DEFAULT_CHANNEL: str = "rabbit"
+    GENERATION_WATERMARK: bool = False
+
+    # Volcengine Ark (火山方舟)
+    ARK_API_KEY: Optional[str] = None
+    ARK_BASE_URL: str = "https://ark.cn-beijing.volces.com/api/v3"
+    ARK_IMAGE_MODEL: str = "doubao-seedream-4-5-251128"
+    ARK_VIDEO_MODEL: str = "doubao-seedance-1-0-pro-fast"
+    ARK_TEXT_MODEL: Optional[str] = None
+
     # Credits configuration
     INITIAL_CREDITS: int = 20
     CREDITS_EXPIRE_DAYS: int = 30
@@ -72,9 +83,19 @@ class Settings(BaseSettings):
     # Development mode
     MOCK_MODE: bool = False  # Set to True to bypass Supabase and use in-memory storage
 
+    # SMS verification codes. No SMS provider is wired up yet, so a fixed
+    # development code can be enabled explicitly. It must stay disabled in any
+    # environment that accepts real users: when disabled, the fixed code is
+    # rejected and no code is echoed back in an API response.
+    DEV_SMS_CODE_ENABLED: bool = False
+    DEV_SMS_FIXED_CODE: str = "123456"
+
     class Config:
         env_file = ".env"
         case_sensitive = True
+        # The runtime environment carries platform-managed variables (preview
+        # host, project resources, tooling) that this app does not declare.
+        extra = "ignore"
 
 
 @lru_cache()

@@ -64,9 +64,14 @@ async def send_sms_code(phone: str) -> bool:
 
 async def verify_code(phone: str, code: str) -> bool:
     """Verify SMS code"""
-    # DEV MODE: Accept any 6-digit code for development
-    # In production, remove this bypass
-    if code == "123456":
+    # Development bypass: only active when explicitly enabled AND the caller
+    # uses the configured code. It is disabled by default so a deployment that
+    # accepts real users cannot be entered with a known constant.
+    if (
+        settings.DEV_SMS_CODE_ENABLED
+        and settings.DEV_SMS_FIXED_CODE
+        and code == settings.DEV_SMS_FIXED_CODE
+    ):
         return True
 
     stored = _verification_codes.get(phone)

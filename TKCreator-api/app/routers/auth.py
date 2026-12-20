@@ -29,8 +29,10 @@ router = APIRouter()
 async def send_verification_code(request: SendCodeRequest):
     """Send SMS verification code to phone number"""
     await auth_service.send_sms_code(request.phone)
-    # DEV MODE: Return the mock code directly for development
-    return {"success": True, "message": "Verification code sent", "dev_code": "123456"}
+    response = {"success": True, "message": "Verification code sent"}
+    if settings.DEV_SMS_CODE_ENABLED:
+        response["dev_code"] = settings.DEV_SMS_FIXED_CODE
+    return response
 
 
 @router.post("/register", response_model=TokenResponse, summary="Register new user")
@@ -241,7 +243,10 @@ async def send_reset_code(request: SendResetCodeRequest):
     """
     try:
         await auth_service.send_sms_code(request.phone)
-        return {"success": True, "message": "验证码已发送", "dev_code": "123456"}
+        response = {"success": True, "message": "验证码已发送"}
+        if settings.DEV_SMS_CODE_ENABLED:
+            response["dev_code"] = settings.DEV_SMS_FIXED_CODE
+        return response
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

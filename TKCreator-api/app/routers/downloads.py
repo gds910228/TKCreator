@@ -1,12 +1,15 @@
 """
 Download routes for handling file downloads with proper headers
 """
+import logging
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
-from pathlib import Path
-import logging
-import httpx
-import re
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -14,12 +17,38 @@ router = APIRouter()
 # Uploads directory
 UPLOADS_DIR = Path(__file__).parent.parent.parent / "public" / "uploads"
 
-# Allowed domains for proxy download (security measure)
-ALLOWED_DOMAINS = [
+# Extra domains allowed for proxy download (security measure). The generation
+# results now live in object storage, so the configured storage hosts are added
+# dynamically below instead of being hard-coded.
+STATIC_ALLOWED_DOMAINS = [
     "apioss15.sydney-ai.com",
     "pro.filesystem.site",
     "filesystem.site",
 ]
+
+
+def _host_of(value: str) -> str:
+    if not value:
+        return ""
+    candidate = value if "//" in value else f"https://{value}"
+    host = urlparse(candidate).netloc or ""
+    return host.split(":")[0].lower()
+
+
+def allowed_domains() -> set:
+    """Static third-party hosts plus this deployment's own storage hosts."""
+    domains = set(STATIC_ALLOWED_DOMAINS)
+    for candidate in (
+        settings.SUPABASE_URL,
+        settings.ARK_BASE_URL,
+        settings.STORAGE_ENDPOINT,
+        settings.TOS_ENDPOINT,
+        settings.TOS_BUCKET_ENDPOINT,
+    ):
+        host = _host_of(candidate or "")
+        if host:
+            domains.add(host)
+    return domains
 
 
 @router.get("/images/{filename}")
@@ -100,7 +129,7 @@ async def proxy_download(url: str):
         if ":" in domain:
             domain = domain.split(":")[0]
 
-        if domain not in ALLOWED_DOMAINS:
+        if domain.lower() not in allowed_domains():
             logger.warning(f"Blocked proxy download to non-allowed domain: {domain}")
             raise HTTPException(
                 status_code=403,
