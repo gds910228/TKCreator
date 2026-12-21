@@ -5,17 +5,20 @@ Durations are model-specific and must never be hard-coded in the provider: the
 provider asks this module which integer second values a model accepts.
 
 Sources (checked via ``arkcli models get <model>`` / official Ark docs):
-  * ``doubao-seedance-1-0-pro-fast`` -> limits.duration "2-12s"
-  * Seedance 1.0 Pro / Pro Fast -> duration 2~12 seconds, 24 fps, mp4.
+  * ``doubao-seedance-2-0-mini-260615`` -> limits.duration "4-15s", 480P/720P, 24 fps
+  * Seedance 1.0 Pro / Pro Fast -> duration 2~12 seconds, 24 fps, mp4 (retired:
+    no longer callable, kept here for historical rows)
 """
 
 from __future__ import annotations
 
 from typing import Dict, Tuple
 
-# Explicit allowed-second sets per model id. Seedance 1.0 Pro / Pro Fast accept
-# every integer second in the inclusive range 2..12.
+# Explicit allowed-second sets per model id. Seedance 2.0 mini accepts every
+# integer second in the inclusive range 4..15; retired Seedance 1.0 Pro / Pro
+# Fast accepted 2..12.
 _ALLOWED_SECONDS_BY_MODEL: Dict[str, Tuple[int, ...]] = {
+    "doubao-seedance-2-0-mini-260615": tuple(range(4, 16)),
     "doubao-seedance-1-0-pro-fast": tuple(range(2, 13)),
     "doubao-seedance-1-0-pro-fast-251015": tuple(range(2, 13)),
     "doubao-seedance-1-0-pro": tuple(range(2, 13)),

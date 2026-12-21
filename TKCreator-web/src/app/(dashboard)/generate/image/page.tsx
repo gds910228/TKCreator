@@ -49,6 +49,8 @@ const models = [
   // Flux Kontext 系列
   { id: "flux-kontext-pro", name: "Flux Kontext Pro", credits: 3, paid: false },
   { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 5, paid: false },
+  // 火山方舟
+  { id: "doubao-seedream-5-0-pro-260628", name: "方舟 Doubao Seedream 5.0 Pro", credits: 3, paid: false },
 ]
 
 const sizes = [
@@ -66,6 +68,7 @@ const CREDITS_COST: Record<string, number> = {
   "nano-banana-pro-4k": 5,
   "flux-kontext-pro": 3,
   "flux-kontext-max": 5,
+  "doubao-seedream-5-0-pro-260628": 3,
 }
 
 const statusLabels: Record<string, string> = {

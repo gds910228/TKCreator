@@ -18,9 +18,10 @@
 | 2 独立审计 | 已完成 | `artifacts/audit_backend.md`（3×P0、7×P1、11×P2）、`artifacts/audit_frontend.md`（1×P0、12×P1、8×P2） |
 | 3 制定计划 | 已完成 | "修改清单"章节 + `docs/ADAPTER_CONTRACT.md` |
 | 4 实现 | 已完成 | 通道适配层、积分先扣后退/取消/失败、对象存储、素材库接线、水印；见提交序列 |
-| 5 验证 | 部分完成 | 三轮独立验收已交付（后端复验 7 项；前端浏览器验收 run01 8/10 → run02 12/12 → run03 13/13，D1~D7 全部修复确认）；兔子回归（契约级）通过；方舟真实生成**受阻**（模型未开通）；素材库/积分/取消/失败已真实验证 |
-| 6 部署 | 暂停待授权 | 已按发布流程查询生产凭据（未保存）并发起生产账号配置表单；表单在等待窗口内未提交，结果 `outcome=timeout`，流程按约定收尾等用户重新发起 |
+| 5 验证 | 部分完成 | 三轮独立验收已交付（后端复验 7 项；前端浏览器验收 run01 8/10 → run02 12/12 → run03 13/13，D1~D7 全部修复确认）；兔子回归（契约级）通过；**本轮追加**：方舟图片模型迁移后真实出图 1 张成功（真实结果 URL）；方舟视频真实出片受阻（账号欠费，见下）；素材库/积分/取消/失败已真实验证 |
+| 6 部署 | 进行中 | 生产账号配置表单本轮已由用户提交并校验通过（`outcome=completed`）；生产凭据已保存；后续版本选择与资源方案确认尚未执行 |
 | 7 观测与回滚 | 已完成（指标部分受限） | VMP 指标读回 + 人为失败可定位；版本恢复演练见下；平台日志/指标资源未配置（409） |
+| 8 方舟模型迁移（本轮） | 图片已完成 / 视频受阻 | 官方下线公告核对 + 模型迁移 + 尺寸映射 + 前端入口；见下“本轮（方舟模型迁移）” |
 | 8 最终报告 | 已完成 | `docs/FINAL_REPORT.md` |
 
 ## 环境与依赖（阶段 1 结论）
@@ -46,6 +47,7 @@
 | 5 | 显式水印参数 | 已完成 | 方舟请求体始终显式带 `watermark`；前端开关显式提交；兔子请求不加字段 |
 | 6 | 阻断性缺陷修复 | 已完成 | uuid 下标崩溃、`HOST=0.0.0.0` 拼 URL、one_click/viral_clone 类型落库、CORS 允许本项目预览域、前端 API base 双前缀、忘记密码写死 host、任务响应缺字段、下载白名单动态含存储域、素材删除越权、验证码固定值仅 DEV 开关生效、删除未命中返回 404、非法 UUID 返回 404 |
 | 7 | 迁移 | 已完成 | `video_tasks.channel` + `ai_model` 方舟模型枚举值，已在 dev 库执行并回查 |
+| 8 | 方舟模型退役迁移（图片 → `doubao-seedream-5-0-pro-260628`，视频 → `doubao-seedance-2-0-mini-260615`）+ 比例尺寸映射 + 前端模型入口 | 图片已完成、视频受阻 | 官方下线公告；`ark.py` 尺寸映射、`durations.py` 4~15s；dev 库枚举回查含两个新值；后端单测 52 通过、前端类型检查通过；图片真实出图 1 张成功 |
 
 ## 遇到的问题与解决
 
@@ -63,10 +65,27 @@
 
 ## 未解决事项 / 待人工
 
-- **方舟模型未开通**（本轮最后一次探测仍返回 `has not activated the model service`）：`Seedream 4.5` / `Seedance 1.0 pro fast` 真实出图/出片无法进行（用户已选择去控制台开通，等待其确认）。
-- **正式发布需要用户授权**：生产账号配置表单已发起但未在窗口内提交（`outcome=timeout`）；你回一句即可重新发起同一张表，随后继续选版本 → 资源 → 发布 → 线上回归。
+- **方舟账号欠费导致真实联调受阻（需你操作）**：本轮按官方下线公告完成两个方舟模型的迁移与开通尝试，结果如下：
+  - 图片通道：`doubao-seedream-4-5-251128` 已退役（平台拒绝开通，`Operation is denied because model is retiring`），按公告迁移为 `doubao-seedream-5-0-pro-260628`，**开通成功并已真实出图 1 张**（真实返回结果 URL，尺寸 `2048x2048`）。
+  - 视频通道：`doubao-seedance-1-0-pro-fast` 已退役（真实调用返回 `InvalidEndpointOrModel.NotFound`），按公告迁移为 `doubao-seedance-2-0-mini-260615`；**开通被拒绝**，原因为账号欠费。
+  - 当前账号余额 `-0.6 CNY`，方舟推理与开通新模型服务均被平台拒绝（HTTP 403 `AccountOverdueError`），因此图片/视频的端到端真实联调在当前账号上无法完成。
+  - **需你操作**：到火山引擎控制台为账号 2101499038 充值（或提供未欠费的方舟凭据）；充值后我用现有密钥立即完成真实联调（图片 ≤3 张、视频 1 条最短时长 4 秒）。
+- **正式发布流程已恢复（进行中）**：生产账号配置表单本轮已由你提交并校验通过，生产凭据已保存；后续版本选择 → 资源方案确认 → 发布 → 线上回归尚未执行。
 - 前端最终复测已完成（run 03：13/13 通过，无新增缺陷）；累计缺陷 D1~D7 均已修复并经真实浏览器确认。
 - **兔子平台密钥未提供**：兔子通道真实出图/出片回归跳过，已以契约级回归（请求形态逐字段断言）替代并记录缺口。
 - 平台日志与平台指标资源未为本项目配置（`search-logs` 返回 409 observability resource is not configured），因此观测改用自建 VMP 指标 + 应用日志。
 - P3 已知项：`add_credits` RPC 会把退款计入 `total_earned`（余额正确、累计获得虚高）；建议后续以专用退款 RPC 修正。
 - 生产发布前需确认：生产库迁移（不可逆）、生产账号凭据、方舟生产密钥归属。
+
+## 本轮（方舟模型迁移）
+
+- 触发：上一轮遗留的“两件仍需你操作”重新拉起（生产凭据表单 + 方舟模型开通）。
+- 核对口径与证据：
+  - `arkcli doctor account`：实名 `verified=true`，余额 `-0.6 CNY`。
+  - 官方下线公告（`arkcli docs get .../model-deprecation-notice`）：`doubao-seedream-4-5-251128` → 建议迁移 `doubao-seedream-5-0-pro-260628`；`doubao-seedance-1-0-pro-fast` → 建议迁移 `doubao-seedance-2-0-mini-260615`。
+  - `arkcli models activate`：图片新模型 `state=Available`；视频新模型因欠费被拒。
+  - 真实图片调用：`POST /api/v3/images/generations` 使用 `doubao-seedream-5-0-pro-260628` + `size=2048x2048` 返回真实结果 URL；`size=1:1` 被拒（`must be 'WIDTHxHEIGHT' or a supported size preset`）→ provider 增加比例到像素的映射。
+  - 真实视频调用：`InvalidEndpointOrModel.NotFound`（旧模型退役）；新模型 `ModelNotOpen`（未开通）。
+- 代码改动：`app/config.py`、`app/main.py`、`providers/ark.py`（默认模型 + 尺寸映射）、`providers/durations.py`（视频 4~15s）、`app/services/task_service.py`、单测、前端 `types/database.ts` / `lib/api/tasks.ts` / 图片与视频生成页、新增两个迁移文件、`docs/ADAPTER_CONTRACT.md`、联调脚本注释。
+- 验证：后端 `pytest` 52 通过；前端 `tsc --noEmit` 通过；dev 库枚举回查含两个新值；本地等价实例浏览器验收 `/generate/image`、`/generate/video` 均 200，模型下拉分别含“方舟 Doubao Seedream 5.0 Pro”“方舟 Doubao Seedance 2.0 Mini”，console error 0、HTTP ≥400 计数 0。
+- 公网预览入口：从沙箱直连返回 `401 BuilderPreviewInvalid`（与上一轮一致的环境限制），因此平台内嵌环境的交互验收未完成。

@@ -47,7 +47,7 @@ IMAGE_MODEL_COSTS = {
     "nano-banana-pro-4k": 5,
     "flux-kontext-pro": 3,
     "flux-kontext-max": 5,
-    "doubao-seedream-4-5-251128": 3,
+    "doubao-seedream-5-0-pro-260628": 3,
 }
 DEFAULT_IMAGE_COST = 2
 VIDEO_CREDITS_COST = 5

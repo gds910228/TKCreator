@@ -2,10 +2,9 @@
 """
 Ark (火山方舟) manual smoke script.
 
-IMPORTANT: this is a manual integration helper. The dev Ark account does NOT have
-the model service activated yet, so a real call currently returns a "not activated"
-error. Do NOT run this expecting a generated asset until Main/owner authorises real
-integration. The script only performs read/single-request calls; it never changes
+IMPORTANT: this is a manual integration helper. The dev Ark account has the
+image/video model services activated, so a real call returns a generated asset.
+The script only performs read/single-request calls; it never changes
 account/endpoint state.
 
 Secrets are never printed: only the request target, the resolved parameters and
@@ -16,13 +15,13 @@ Usage
     cd <repo root>
     set -a && . ./.env.local && set +a
     python3 TKCreator-api/scripts/ark_smoke.py \
-        --channel ark --model doubao-seedance-1-0-pro-fast \
+        --channel ark --model doubao-seedance-2-0-mini-260615 \
         --mode first_frame --prompt "一只猫在草地上奔跑" \
         --size 1280x720 --duration 5 --watermark false \
         [--first-frame-url https://... ] [--last-frame-url https://... ] \
         [--reference-image-url https://...]
 
-For images use ``--kind image`` (default) with ``--model doubao-seedream-4-5-251128``.
+For images use ``--kind image`` (default) with ``--model doubao-seedream-5-0-pro-260628``.
 Videos use ``--kind video``.
 """
 
@@ -112,7 +111,7 @@ async def run(args) -> int:
     if args.kind == "image":
         req = ImageGenRequest(
             prompt=args.prompt,
-            model=args.model or getattr(provider, "image_model", "doubao-seedream-4-5-251128"),
+            model=args.model or getattr(provider, "image_model", "doubao-seedream-5-0-pro-260628"),
             size=args.size,
             reference_images=list(args.reference_image_url),
             watermark=watermark,
@@ -129,7 +128,7 @@ async def run(args) -> int:
     # video
     req = VideoGenRequest(
         prompt=args.prompt,
-        model=args.model or getattr(provider, "video_model", "doubao-seedance-1-0-pro-fast"),
+        model=args.model or getattr(provider, "video_model", "doubao-seedance-2-0-mini-260615"),
         size=args.size,
         mode=args.mode,
         duration_seconds=args.duration,

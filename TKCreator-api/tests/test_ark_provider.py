@@ -50,8 +50,8 @@ from app.services.providers import durations  # noqa: E402
 from app.core.exceptions import AppException  # noqa: E402
 
 BASE = "https://ark.cn-beijing.volces.com/api/v3"
-IMAGE_MODEL = "doubao-seedream-4-5-251128"
-VIDEO_MODEL = "doubao-seedance-1-0-pro-fast"
+IMAGE_MODEL = "doubao-seedream-5-0-pro-260628"
+VIDEO_MODEL = "doubao-seedance-2-0-mini-260615"
 
 
 # --------------------------------------------------------------------- fakes
@@ -126,23 +126,23 @@ def _image_payload(refs=None, watermark=None, size="2K"):
 
 
 # ----------------------------------------------------------- durations table
-def test_supported_durations_seedance_pro_fast():
-    assert durations.supported_durations(VIDEO_MODEL) == tuple(range(2, 13))
+def test_supported_durations_seedance_2_0_mini():
+    assert durations.supported_durations(VIDEO_MODEL) == tuple(range(4, 16))
 
 
 def test_validate_duration_rejects_out_of_range():
     assert durations.validate_duration(VIDEO_MODEL, 5) == 5
     with pytest.raises(ValueError):
-        durations.validate_duration(VIDEO_MODEL, 13)
+        durations.validate_duration(VIDEO_MODEL, 16)
     with pytest.raises(ValueError):
-        durations.validate_duration(VIDEO_MODEL, 1)
+        durations.validate_duration(VIDEO_MODEL, 3)
 
 
 def test_resolve_duration_defaults_to_min_and_clamps():
-    assert durations.resolve_duration(VIDEO_MODEL, None) == 2
+    assert durations.resolve_duration(VIDEO_MODEL, None) == 4
     assert durations.resolve_duration(VIDEO_MODEL, 5) == 5
-    assert durations.resolve_duration(VIDEO_MODEL, 99) == 12
-    assert durations.resolve_duration(VIDEO_MODEL, 0) == 2
+    assert durations.resolve_duration(VIDEO_MODEL, 99) == 15
+    assert durations.resolve_duration(VIDEO_MODEL, 0) == 4
 
 
 # --------------------------------------------------------------- image shape
@@ -163,6 +163,19 @@ def test_image_payload_fields_and_reference_images():
     assert payload["model"] == IMAGE_MODEL
     assert payload["response_format"] == "url"
     assert payload["image"] == ["https://img.example/a.png", "https://img.example/b.png"]
+
+
+def test_image_size_ratio_ids_are_resolved_to_pixels():
+    # Seedream rejects aspect-ratio ids, so the provider translates them instead
+    # of forwarding an unsupported value upstream.
+    assert _image_payload(size="1:1")["size"] == "2048x2048"
+    assert _image_payload(size="9:16")["size"] == "1584x2816"
+    assert _image_payload(size="16:9")["size"] == "2816x1584"
+    # explicit pixel values and size presets pass through unchanged
+    assert _image_payload(size="1273x265")["size"] == "1273x265"
+    assert _image_payload(size="2K")["size"] == "2K"
+    with pytest.raises(ValueError):
+        _image_payload(size="bogus")
 
 
 def test_image_request_http_shape(rec):
@@ -199,7 +212,7 @@ def test_video_first_last_roles(rec):
         last_frame_url="https://img.example/l.png"))
     roles = [c.get("role") for c in payload["content"] if c["type"] == "image_url"]
     assert roles == ["first_frame", "last_frame"]
-    assert payload["duration"] == 2  # None -> model minimum
+    assert payload["duration"] == 4  # None -> model minimum
 
 
 def test_video_reference_images_roles(rec):

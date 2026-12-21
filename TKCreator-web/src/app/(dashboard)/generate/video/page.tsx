@@ -48,7 +48,7 @@ const models = [
   { id: "sora-2-pro", name: "Sora-2 Pro", credits: "10~30积分", paid: false },
   { id: "veo3", name: "Veo3", credits: "5~20积分", paid: false },
   { id: "veo3.1", name: "Veo3.1", credits: "6~24积分", paid: false },
-  { id: "doubao-seedance-1-0-pro-fast", name: "方舟 Doubao Seedance Pro Fast", credits: "方舟通道", paid: false },
+  { id: "doubao-seedance-2-0-mini-260615", name: "方舟 Doubao Seedance 2.0 Mini", credits: "方舟通道", paid: false },
 ]
 
 // Credits cost mapping per model / duration seconds
@@ -57,7 +57,7 @@ const CREDITS_COST: Record<string, Record<string, number>> = {
   "sora-2-pro": { "5": 12, "10": 20, "15": 25, "25": 35 },
   "veo3": { "5": 8, "10": 10, "15": 15, "25": 25 },
   "veo3.1": { "5": 9, "10": 12, "15": 18, "25": 28 },
-  "doubao-seedance-1-0-pro-fast": { "5": 5, "10": 10, "15": 15, "25": 25 },
+  "doubao-seedance-2-0-mini-260615": { "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "11": 11, "12": 12, "13": 13, "14": 14, "15": 15 },
 }
 
 interface UploadedImage {

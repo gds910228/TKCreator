@@ -65,8 +65,8 @@ class Settings(BaseSettings):
     # Volcengine Ark (火山方舟)
     ARK_API_KEY: Optional[str] = None
     ARK_BASE_URL: str = "https://ark.cn-beijing.volces.com/api/v3"
-    ARK_IMAGE_MODEL: str = "doubao-seedream-4-5-251128"
-    ARK_VIDEO_MODEL: str = "doubao-seedance-1-0-pro-fast"
+    ARK_IMAGE_MODEL: str = "doubao-seedream-5-0-pro-260628"
+    ARK_VIDEO_MODEL: str = "doubao-seedance-2-0-mini-260615"
     ARK_TEXT_MODEL: Optional[str] = None
 
     # Credits configuration

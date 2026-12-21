@@ -124,8 +124,8 @@ async def generation_config(current_user: dict = Depends(get_current_user)):
     from app.services.providers.registry import SUPPORTED_CHANNELS
     from app.services.task_service import IMAGE_MODEL_COSTS, VIDEO_CREDITS_COST
 
-    ark_video_model = settings.ARK_VIDEO_MODEL or "doubao-seedance-1-0-pro-fast"
-    ark_image_model = settings.ARK_IMAGE_MODEL or "doubao-seedream-4-5-251128"
+    ark_video_model = settings.ARK_VIDEO_MODEL or "doubao-seedance-2-0-mini-260615"
+    ark_image_model = settings.ARK_IMAGE_MODEL or "doubao-seedream-5-0-pro-260628"
 
     rabbit_video_models = ["sora-2", "sora-2-pro", "sora-2-4s", "sora-2-8s", "sora-2-12s"]
     rabbit_image_models = [

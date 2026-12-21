@@ -79,7 +79,7 @@ class GenerationProvider(Protocol):
 - 时长按模型限制取值，**不得写死**：provider 暴露 `supported_durations(model)`（或等价常量表 +
   校验函数），超范围请求应被拒绝或钳制到模型允许集合内。
 - 水印：显式传参，不依赖接口默认值。
-- 联调模型：图片 `doubao-seedream-4-5-251128`，视频 `doubao-seedance-1-0-pro-fast`。
+- 联调模型：图片 `doubao-seedream-5-0-pro-260628`，视频 `doubao-seedance-2-0-mini-260615`。
   ARK 相关配置全部走环境变量：`ARK_API_KEY` / `ARK_BASE_URL` / `ARK_IMAGE_MODEL` /
   `ARK_VIDEO_MODEL`（另可选 `ARK_TEXT_MODEL`）。
 
@@ -106,7 +106,7 @@ class GenerationProvider(Protocol):
 - `watermark_default`: 布尔
 - `video_modes`: 字符串数组，`first_frame` / `first_last` / `reference_images`
 - `durations`: **对象**，按视频模型分键，值为允许秒数数组，例如
-  `{"doubao-seedance-1-0-pro-fast": [2, 3, ..., 12]}`
+  `{"doubao-seedance-2-0-mini-260615": [4, 5, ..., 15]}`
   （前端必须同时兼容对象与数组两种形式，不得在解析失败时静默使用前端默认值却声称来自后端）
 - `video_models` / `image_models`: 对象，按通道分键，值为模型数组
 - `video_credits_cost` / `image_model_costs`: 积分价格

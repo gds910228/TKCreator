@@ -6,7 +6,9 @@ export type AIModel =
   // Video models
   | 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1'
   // Video models - Volcengine Ark (方舟)
-  | 'doubao-seedance-1-0-pro-fast'
+  | 'doubao-seedance-2-0-mini-260615'
+  // Image models - Volcengine Ark (方舟)
+  | 'doubao-seedream-5-0-pro-260628'
   // Image models - Nano Banana
   | 'nano-banana' | 'nano-banana-pro' | 'nano-banana-pro-2k' | 'nano-banana-pro-4k'
   // Image models - Flux Kontext

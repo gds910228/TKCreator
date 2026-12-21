@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -39,14 +40,30 @@ from app.services.providers.durations import resolve_duration, supported_duratio
 logger = logging.getLogger(__name__)
 
 DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
-DEFAULT_ARK_IMAGE_MODEL = "doubao-seedream-4-5-251128"
-DEFAULT_ARK_VIDEO_MODEL = "doubao-seedance-1-0-pro-fast"
+DEFAULT_ARK_IMAGE_MODEL = "doubao-seedream-5-0-pro-260628"
+DEFAULT_ARK_VIDEO_MODEL = "doubao-seedance-2-0-mini-260615"
 
 SUPPORTED_VIDEO_MODES = ("first_frame", "first_last", "reference_images")
 
 # Ratio strings the Seedance 1.0 series accepts; unknown ratios are omitted so
 # the model falls back to its own default rather than us sending a bad value.
 _VIDEO_RATIOS = {"16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}
+
+# Seedream accepts an explicit "WIDTHxHEIGHT" value or a size preset, never an
+# aspect-ratio id, while the product UI sends ratio ids. Resolve them to the
+# model's 2K preset pixels so the requested ratio is preserved.
+_IMAGE_SIZE_BY_RATIO = {
+    "1:1": "2048x2048",
+    "4:3": "2368x1776",
+    "3:4": "1776x2368",
+    "16:9": "2816x1584",
+    "9:16": "1584x2816",
+    "3:2": "2496x1664",
+    "2:3": "1664x2496",
+    "21:9": "3136x1344",
+}
+_IMAGE_SIZE_PRESETS = {"1K", "1.5K", "2K", "4K", "auto"}
+_IMAGE_SIZE_PIXELS_RE = re.compile(r"^\d+x\d+$")
 
 
 class ArkProvider:
@@ -88,7 +105,7 @@ class ArkProvider:
         payload: Dict[str, Any] = {
             "model": request.model or self.image_model,
             "prompt": request.prompt,
-            "size": request.size,
+            "size": _resolve_image_size(request.size),
             "response_format": "url",
             # Explicit, never left to the API default.
             "watermark": request.watermark if request.watermark is not None else self.watermark_default,
@@ -225,6 +242,26 @@ def _build_image_content(request: VideoGenRequest) -> List[Dict[str, Any]]:
         for url in request.reference_image_urls:
             items.append(_img(url, "reference_image"))
     return items
+
+
+def _resolve_image_size(size: Optional[str]) -> str:
+    """Map the product's size input to a Seedream ``size`` value.
+
+    Accepts an aspect-ratio id ("1:1"), an explicit "WIDTHxHEIGHT" value or a
+    size preset ("2K"). Anything else is rejected here rather than forwarded to
+    the API, so a bad value never turns into an opaque upstream error.
+    """
+    value = str(size or "").strip()
+    if not value:
+        return _IMAGE_SIZE_BY_RATIO["1:1"]
+    if value in _IMAGE_SIZE_BY_RATIO:
+        return _IMAGE_SIZE_BY_RATIO[value]
+    if value in _IMAGE_SIZE_PRESETS or _IMAGE_SIZE_PIXELS_RE.match(value):
+        return value
+    raise ValueError(
+        f"unsupported image size {size!r}; expected WIDTHxHEIGHT, a size preset "
+        f"{sorted(_IMAGE_SIZE_PRESETS)} or an aspect ratio {sorted(_IMAGE_SIZE_BY_RATIO)}"
+    )
 
 
 def _parse_video_size(size: str) -> Tuple[Optional[str], Optional[str]]:
