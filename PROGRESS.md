@@ -123,3 +123,19 @@
 - 验证：全量单测 69 通过（Main 独立复跑）；运行时把开发额度临时设为 1 后实测 429 + 文案“个人今日生成额度已用尽（今日已创建 9 次，上限 1 次/天），请明天再试”，积分未扣减；随后恢复默认 10/0。
 - Main 自定义修正：提示由“（x/y）”改为“今日已创建 N 次，上限 M 次/天”，并同步更新断言（额度下调导致计数大于上限时更清晰）。
 - 成本口径（RD 报告结论）：按方舟现价 ≤100 元/月 仅够全站约 3~11 次生成/天，与 50~100 人/天不可兼得；建议生产 `PER_USER=10`、`TOTAL=5`（混合负载约 86 元/月），或按推广节奏再调。
+
+## 本轮（第五轮：生产 Supabase 工作区故障排查与生产配置）
+
+- 用户诉求：想办法解决生产库 Supabase 的问题并继续发布。
+- 根因（平台侧，非代码问题）：生产 Supabase 工作区 `adept-beet-ed6d380u`（WorkspaceName `tkcreator-prod`）**创建出来但没有默认分支**——`branches list` 为空、`branches get-default` 报 “failed to resolve default branch”，因此没有可用的 Postgres 连接；平台资源台账随后将该实例标为 `create_unknown`（无法确认创建结果，`app_env` 为空）。
+- 依次尝试且均被平台拒绝（保留原始错误码作为证据）：
+  1. `projects start` → `OperationDenied_InvalidWorkspaceStatus`（工作区状态不支持）；
+  2. `projects wake` → 同样因缺少默认分支失败；
+  3. `branches create main` → `WorkspaceStatusNotMatch`；
+  4. `projects delete --workspace-id …` → BFF HTTP 409；
+  5. 资源台账 `delete`（默认与 `--force-cleanup`）→ BFF `1000009 resource creation result requires manual verification before deletion`；
+  6. 重新 `create` 生产 Supabase（WorkspaceName `tkcreator-prod-v2`）→ BFF `1000005 instance count exceeds quota: type=supabase existing=1 max=1`（每环境配额 1，旧实例占用额度）。
+- 结论：清理/重建都需要**平台侧人工核查**该未知结果的实例，代理侧无法自行解除；发布仍停在第五步的资源就绪条件。
+- 已完成且不依赖数据库的生产配置（`env add --env prod`，共 18 项，密钥值从文件内构造、未在输出中回显）：`APP_NAME` / `DEBUG` / `HOST` / `PORT` / `API_PREFIX` / `MOCK_MODE` / `DEV_SMS_CODE_ENABLED=false` / `GENERATION_DEFAULT_CHANNEL=ark` / `GENERATION_WATERMARK=false` / `MAX_CONCURRENT_TASKS` / `TASK_TIMEOUT_SECONDS` / `DAILY_TASK_LIMIT_PER_USER=10` / `DAILY_TASK_LIMIT_TOTAL=5` / `ARK_API_KEY` / `ARK_BASE_URL` / `ARK_IMAGE_MODEL` / `ARK_VIDEO_MODEL` / `JWT_SECRET`。
+- 仍缺（数据库就绪后补齐）：`SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` / `SUPABASE_DB_URL`（来自生产工作区证书）；随后执行生产库迁移（6 个 SQL，按时间顺序）与 IGA 发布。
+- 待用户决定：`DAILY_TASK_LIMIT_TOTAL` 已按预算建议设为 5（约 86 元/月）；若要放宽，改一个数即可。
