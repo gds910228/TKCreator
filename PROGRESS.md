@@ -68,9 +68,9 @@
 
 - **方舟真实联调现状（图片已完成，视频受阻于余额门槛）**：
   - 图片通道：`doubao-seedream-4-5-251128` 已退役 → 迁移为 `doubao-seedream-5-0-pro-260628` 并已开通；直连真实出图成功，且**应用链路端到端成功**（创建任务 → provider → 对象存储）：任务 `completed`、结果 URL 落在 `tkcreator-generated` 桶；共 2 张成功、1 张因当时的账号欠费失败。
-  - 视频通道：`doubao-seedance-1-0-pro-fast` 已退役 → 迁移为 `doubao-seedance-2-0-mini-260615`；**开通被平台拒绝**，原因为“账户余额及可用代金券低于该商品的下单预留金额”（当前余额 0.8 CNY 不足），因此视频真实出片尚未验证。
-  - 账号余额时间线（实测）：`0` → `-0.6`（`AccountOverdueError` 403，推理与开通均被拒）→ `0.8`（推理恢复，图片可正常调用）。独立 QA 在其复核时段实测图片调用 HTTP 200，与当时的欠费结论不矛盾，属同一账号的时间差。
-  - **需你操作**：为账号 2101499038 充值到满足该商品下单预留金额的额度；充值后我立即完成视频真实出片（1 条，最短 4 秒）。
+  - 视频通道：`doubao-seedance-1-0-pro-fast` 已退役 → 迁移为 `doubao-seedance-2-0-mini-260615`；充值后**已开通**，直连真实出片成功（4s/720p，任务 `succeeded`，用量 87,300 tokens），并**应用链路端到端成功**（任务 `completed`、117.5 秒、结果落对象存储长期 URL、扣 5 积分）。注：开通后数分钟内数据面存在间歇 `ModelNotOpen`（状态传播延迟），重试即通过。
+  - 账号余额时间线（实测）：`0` → `-0.6`（`AccountOverdueError` 403，推理与开通均被拒）→ `0.8`（推理恢复，图片可正常调用）→ `7`（你充值后，视频模型得以开通）。独立 QA 在其复核时段实测图片调用 HTTP 200，与当时的欠费结论不矛盾，属同一账号的时间差。
+  - 该项已由你完成：账号充值后视频模型开通并完成真实出片验证。
 - **图片同步生成的前端同源代理超时（已修复）**：Next 同源代理默认 30 秒超时会把长耗时的同步图片生成截断（客户端 500，后端实际已完成并落库）。已显式设置代理超时，修复后应用层端到端返回 HTTP 200 / `completed`。
 - **独立 QA 复核（本轮）**：单测 52 通过、前端类型检查通过、尺寸/时长断言全通过、界面（生成页新模型可选、console error 0）；公网预览入口 401 `BuilderPreviewInvalid`（受阻，未绕过）；dev 库枚举的间接证据为后端 `/generation/config` 返回新模型 id，直接枚举回查由 Main 通过平台 Supabase CLI 完成。
 - 前端最终复测已完成（run 03：13/13 通过，无新增缺陷）；累计缺陷 D1~D7 均已修复并经真实浏览器确认。
@@ -100,3 +100,16 @@
 - 新发现与修复：应用层端到端图片生成经同源代理返回 500（耗时 31.5s），根因是 Next 同源代理默认 30 秒超时；显式设置 `experimental.proxyTimeout=300000` 后同请求返回 200、任务 `completed`。
 - 验证证据：任务列表回查显示 3 条方舟图片任务——2 条 `completed`（`doubao-seedream-5-0-pro-260628`，结果 URL 为 Supabase Storage 公共桶）、1 条 `failed`（当时的 `IMAGE_GENERATION_FAILED`）；账户余额 `0.8 CNY`；视频模型 `doubao-seedance-2-0-mini-260615` 仍为 `Unavailable`（开通被拒：低于下单预留金额）。
 - QA 报告发布：QA 子线程无 `artifact_publish` 能力，由 Main 以 `intermediate` 模式代为提交。
+
+## 本轮（第三轮：视频通道验证与生产资源创建）
+
+- 用户诉求：继续发布 + 验证视频通道可用性（已完成账号充值）。
+- 视频通道：`doubao-seedance-2-0-mini` 开通成功（`arkcli models activate` → Available）；直连 4s/720p 任务 `succeeded`；应用层任务 `completed`（117.5 秒），结果 URL 落对象存储；单条成本实测 87,300 tokens ≈ 1.22 元（0.014 元/千 tokens）。
+- 发布流程进度（`builder-app-publish-ma`）：
+  1. 生产凭据：已保存（`has_prod_credential=true`）。
+  2. 版本选择：表单完成 —— `version_number=2`、`main` @ `cd2c1af8ae5ee3e32b3a33e5fb123643e2d26018`、`is_first_deployment=true`。
+  3. 使用预期：约 50~100 人/天、≤100 元/月。
+  4. 资源方案（已获确认）：新建 Supabase 生产工作区 + VMP 生产工作区；不新建 TOS；云服务开通状态查询：`tls=false`、`vmp=false`、`knowledge_base=false`。
+  5. 资源创建：Supabase 生产工作区 `adept-beet-ed6d380u`（`requirement` 引擎 `Supabase_1_24`，WorkspaceName `tkcreator-prod`）状态仍为 `creating`（发起后约 1 小时未完成，`projects start` 返回 `OperationDenied_InvalidWorkspaceStatus`）；VMP 生产工作区同样处于 `creating`，且账号侧未开通 VMP 服务。
+- 未完成（待工作区就绪后继续）：生产库迁移与枚举回查、生产环境变量配置、IGA 应用托管发布、线上回归。
+- 生产登录：短信通道未接入，用户选择“先上线、人工开通账号”；已收集 3 个手机号；初始密码策略为随机生成（交付通道尚未确定）。
