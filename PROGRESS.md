@@ -49,6 +49,7 @@
 | 7 | 迁移 | 已完成 | `video_tasks.channel` + `ai_model` 方舟模型枚举值，已在 dev 库执行并回查 |
 | 8 | 方舟模型退役迁移（图片 → `doubao-seedream-5-0-pro-260628`，视频 → `doubao-seedance-2-0-mini-260615`）+ 比例尺寸映射 + 前端模型入口 | 图片已完成、视频受阻 | 官方下线公告；`ark.py` 尺寸映射、`durations.py` 4~15s；dev 库枚举回查含两个新值（平台 Supabase CLI）；后端单测 52 通过、前端类型检查通过；图片直连 + 应用链路端到端成功 |
 | 9 | 前端同源代理超时修复（长耗时同步生成被 30 秒截断） | 已完成 | `TKCreator-web/next.config.js` 显式 `proxyTimeout`；修复前后端日志出现 `ECONNRESET`/`socket hang up`，修复后同一请求返回 200 且任务 `completed` |
+| 10 | 每日额度限流（成本控制） | 已完成 | 新增 `DAILY_TASK_LIMIT_PER_USER`（默认 10）与 `DAILY_TASK_LIMIT_TOTAL`（默认 0=不限）；创建任务前按 UTC+8 当日计数拦截，返回 429 `DAILY_LIMIT_EXCEEDED`；`/generation/config` 暴露两项额度；单测 69 通过；运行时实测 429 且未扣积分 |
 
 ## 遇到的问题与解决
 
