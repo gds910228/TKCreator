@@ -139,3 +139,20 @@
 - 已完成且不依赖数据库的生产配置（`env add --env prod`，共 18 项，密钥值从文件内构造、未在输出中回显）：`APP_NAME` / `DEBUG` / `HOST` / `PORT` / `API_PREFIX` / `MOCK_MODE` / `DEV_SMS_CODE_ENABLED=false` / `GENERATION_DEFAULT_CHANNEL=ark` / `GENERATION_WATERMARK=false` / `MAX_CONCURRENT_TASKS` / `TASK_TIMEOUT_SECONDS` / `DAILY_TASK_LIMIT_PER_USER=10` / `DAILY_TASK_LIMIT_TOTAL=5` / `ARK_API_KEY` / `ARK_BASE_URL` / `ARK_IMAGE_MODEL` / `ARK_VIDEO_MODEL` / `JWT_SECRET`。
 - 仍缺（数据库就绪后补齐）：`SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` / `SUPABASE_DB_URL`（来自生产工作区证书）；随后执行生产库迁移（6 个 SQL，按时间顺序）与 IGA 发布。
 - 待用户决定：`DAILY_TASK_LIMIT_TOTAL` 已按预算建议设为 5（约 86 元/月）；若要放宽，改一个数即可。
+
+## 本轮（第六轮：失败生产 Supabase 实例的核查与清理尝试）
+
+- 用户诉求：在 Builder 资源/环境页面核查并清理这条失败的生产 Supabase 实例；要求给出人工核查入口，或授权代理自主执行。
+- 本轮只读核查（证据）：
+  - `builder.sh list <project_id> --env prod` → Supabase `resource_uuid=dfa1eeae-2817-415a-bf6a-cefe81265377`（`external_id=adept-beet-ed6d380u`、`workspace_name=tkcreator-prod`、`region=cn-beijing`）状态已由 `creating` 固化为 `create_unknown`；VMP `4dff8a13-e36a-4f95-8314-3b957963ffbc` 亦为 `create_unknown`（`external_id` 为空）。
+  - `byted-supabase-cli projects list --builder-env prod` → 同一 workspace status=`create_unknown`、`app_env` 为空（无任何连接证书）。
+  - `byted-supabase-cli branches list --workspace-id adept-beet-ed6d380u --builder-env prod` → 空表（无分支、无默认分支）。
+  - 对照：`list --env dev` 的 supabase / tos / vmp 均为 `enable`，开发与预览不受影响。
+  - 数据面结论：该实例从未可用、生产库迁移从未执行，**无业务数据**，清理无数据损失。
+- 本轮清理尝试（被平台拒绝，保留原始返回）：
+  - `builder.sh delete <project_id> dfa1eeae-2817-415a-bf6a-cefe81265377 --force-cleanup` → `code=1000009 resource creation result requires manual verification before deletion; deletion was not accepted`（`request_id=1fa2c84f706400af9e6e6e2c3203d1b6`）。
+  - 上一轮的默认语义删除与云侧 `projects delete` 同样返回 `1000009`（云侧 `HTTP 409`，`request_id=ded7519802b047a33c72690bae66c8af`）；重新 `create` 返回 `1000005`（`type=supabase existing=1 max=1`）。
+  - 结论：删除闸需平台侧对该 `create_unknown` 实例完成人工核查后放行，代理侧无可用入口可绕开（也不应绕开）。
+- 交付：人工核查材料已整理为 `artifacts/prod_supabase_create_unknown_cleanup_request.md`（含证据表、期望与实际行为、原因假设、放行后动作与验收标准）；用户侧可先行自查的官方入口：火山引擎 AI 原生数据库管理平台（Supabase 版）控制台 `https://console.volcengine.com/aidap`（来源：官方文档 `https://www.volcengine.com/docs/87275/2105761`）。
+- 放行后待执行（已就绪）：台账删除并回读 → 复核配额 → 重建 `tkcreator-prod-v2` 生产工作区 → 补 4 项 Supabase 生产变量 → 生产库 6 个迁移 SQL → 版本选择与 IGA 发布 → 线上回归。
+
