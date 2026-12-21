@@ -77,7 +77,8 @@
 - **兔子平台密钥未提供**：兔子通道真实出图/出片回归跳过，已以契约级回归（请求形态逐字段断言）替代并记录缺口。
 - 平台日志与平台指标资源未为本项目配置（`search-logs` 返回 409 observability resource is not configured），因此观测改用自建 VMP 指标 + 应用日志。
 - P3 已知项：`add_credits` RPC 会把退款计入 `total_earned`（余额正确、累计获得虚高）；建议后续以专用退款 RPC 修正。
-- 生产发布前需确认：生产库迁移（不可逆）、生产账号凭据、方舟生产密钥归属。
+- **正式发布（受阻于平台侧资源创建，需平台介入）**：生产凭据已保存；版本选择完成（version 2 / `cd2c1af`）；使用预期（50~100 人/天、≤100 元/月）与资源方案（Supabase + VMP、不建 TOS）均已确认。生产 Supabase 工作区 `adept-beet-ed6d380u` 与 VMP 实例约 2.5 小时后被平台标记为 `create_unknown`（无法确认创建结果、无库连接证书），按发布约定不再重复创建；生产库迁移、生产配置、IGA 发布与线上回归全部停在此步。
+- 生产发布前仍需确认：生产库迁移（不可逆）、方舟生产密钥归属；生产 VMP 由用户选择不启用。
 
 ## 本轮（方舟模型迁移）
 
@@ -113,3 +114,11 @@
   5. 资源创建：Supabase 生产工作区 `adept-beet-ed6d380u`（`requirement` 引擎 `Supabase_1_24`，WorkspaceName `tkcreator-prod`）状态仍为 `creating`（发起后约 1 小时未完成，`projects start` 返回 `OperationDenied_InvalidWorkspaceStatus`）；VMP 生产工作区同样处于 `creating`，且账号侧未开通 VMP 服务。
 - 未完成（待工作区就绪后继续）：生产库迁移与枚举回查、生产环境变量配置、IGA 应用托管发布、线上回归。
 - 生产登录：短信通道未接入，用户选择“先上线、人工开通账号”；已收集 3 个手机号；初始密码策略为随机生成（交付通道尚未确定）。
+
+## 本轮（第四轮：每日额度限流）
+
+- 用户决定：不启用 VMP；允许在对话中给出生产账号初始密码；用积分/每日额度限制用量。
+- 实现（RD 交付、Main 复核）：新增 `DAILY_TASK_LIMIT_PER_USER: int = 10`、`DAILY_TASK_LIMIT_TOTAL: int = 0`；创建任务前按 Asia/Shanghai 当日（`video_tasks`，图片/视频合并计）校验，达上限抛 `AIServiceException(DAILY_LIMIT_EXCEEDED, 429)`；计数查询失败 fail-open 并记录日志；`/api/v1/generation/config` 暴露两项额度。
+- 验证：全量单测 69 通过（Main 独立复跑）；运行时把开发额度临时设为 1 后实测 429 + 文案“个人今日生成额度已用尽（今日已创建 9 次，上限 1 次/天），请明天再试”，积分未扣减；随后恢复默认 10/0。
+- Main 自定义修正：提示由“（x/y）”改为“今日已创建 N 次，上限 M 次/天”，并同步更新断言（额度下调导致计数大于上限时更清晰）。
+- 成本口径（RD 报告结论）：按方舟现价 ≤100 元/月 仅够全站约 3~11 次生成/天，与 50~100 人/天不可兼得；建议生产 `PER_USER=10`、`TOTAL=5`（混合负载约 86 元/月），或按推广节奏再调。
