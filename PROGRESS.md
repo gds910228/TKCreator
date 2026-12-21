@@ -156,3 +156,18 @@
 - 交付：人工核查材料已整理为 `artifacts/prod_supabase_create_unknown_cleanup_request.md`（含证据表、期望与实际行为、原因假设、放行后动作与验收标准）；用户侧可先行自查的官方入口：火山引擎 AI 原生数据库管理平台（Supabase 版）控制台 `https://console.volcengine.com/aidap`（来源：官方文档 `https://www.volcengine.com/docs/87275/2105761`）。
 - 放行后待执行（已就绪）：台账删除并回读 → 复核配额 → 重建 `tkcreator-prod-v2` 生产工作区 → 补 4 项 Supabase 生产变量 → 生产库 6 个迁移 SQL → 版本选择与 IGA 发布 → 线上回归。
 
+
+## 本轮（第七轮：云端删除已确认，平台核查闸仍未放行）
+
+- 用户诉求：已在火山引擎控制台手动删除 `adept-beet-ed6d380u`，资源已释放；要求继续发布、重建 Supabase 及后续发布所需资源。
+- 本轮实测（保留原始返回）：
+  - 云侧复核：`computes list --workspace-id adept-beet-ed6d380u --builder-env prod` 与 `branches list …` 均返回 `DescribeWorkspaceDetail: WorkspaceNotFound`（HTTP 404，Request ID `202612212119159B0EEC48EFAD9408A4BA-f516a4` / `20261221211915D290C8914A1FD107ED8A-54e93e`）→ **用户控制台删除已在云侧生效**。
+  - 台账 `list --env prod`：supabase `dfa1eeae-2817-415a-bf6a-cefe81265377` 仍为 `create_unknown`，证书仅 `{region, workspace_id, workspace_name}`、无 `app_env`；vmp `4dff8a13-e36a-4f95-8314-3b957963ffbc` 同为 `create_unknown`（`external_id` 为空）。
+  - 台账删除（默认语义 `delete`）→ `code=1000009 resource creation result requires manual verification before deletion`（`request_id=6ef9e8b7c3c3cb2fbcb65744cb30fe94`）；`--force-cleanup` → 同样 `1000009`（`request_id=947e0d4b7c82bb1923791bc2450acecd`）。
+  - 重建尝试（`create … supabase --env prod --requirement {"EngineVersion":"Supabase_1_24","WorkspaceName":"tkcreator-prod-v2"}`）→ `code=1000005 instance count exceeds quota: type=supabase existing=1 max=1`（`request_id=9803f5276c7373644ffb625aa26c86b4`）；加 `force_create:true` 仍被拒（`request_id=b893931ad568caa3f7b8b7ceba9ec3af`）。
+  - 平台接口能力探测：`POST /homepage/open/v1/builder/project/verify_resource` → HTTP 404 Not Found（OpenAPI 未暴露资源核查动作）；`builder.sh delete` 仅支持 `--force-cleanup [true|false]`，无核查参数。
+  - 结论：配额按台账记录计数，`create_unknown` 残留记录须由**平台侧完成人工核查后放行删除**；代理侧无可用（也不应使用）的绕开入口。发布仍停在第五步资源就绪条件。
+- 应用配置面复核（不依赖数据库的部分）：`TKCreator-api/app/config.py` 读取 `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_KEY` / `SUPABASE_DB_URL`（`VMP_WRITE_ENDPOINT` / `VMP_QUERY_ENDPOINT` 为可选指标项）；`supabase/migrations` 共 6 个 SQL（`20260211000000_initial_schema.sql` → `20261221000003_add_seedance_2_0_mini.sql`），放行后按时间顺序执行。
+- 已核实来源的官方介入入口：火山引擎控制台「支持 > 创建工单」（来源 `https://www.volcengine.cn/docs/84295`、`https://www.volcengine.com/docs/6581/81332`）；AIDAP 控制台 `https://console.volcengine.com/aidap`。
+- 交付：核查材料更新为 `artifacts/prod_supabase_create_unknown_cleanup_request.md`（新增 E10–E16 证据，含云侧 404 复核、本轮删除/重建被拒的 request_id、平台核查接口不存在）。
+- 本轮未改动应用代码，dev 预览与线上发布均无新增变更。
