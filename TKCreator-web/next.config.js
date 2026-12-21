@@ -3,6 +3,12 @@ const backendOrigin = process.env.BACKEND_ORIGIN || 'http://127.0.0.1:8000'
 
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // Ark image generation is synchronous and routinely takes longer than the
+    // 30s rewrite default; without this the proxy resets the upstream request
+    // and the browser sees a 500 for an otherwise successful generation.
+    proxyTimeout: 300000,
+  },
   images: {
     domains: ['storage.tkcreator.ai', 'supabase.co'],
   },
