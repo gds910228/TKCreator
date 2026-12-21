@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from supabase import Client, create_client
@@ -55,9 +55,51 @@ VIDEO_CREDITS_COST = 5
 ACTIVE_STATUSES = ("pending", "queued", "processing", "in_progress")
 TERMINAL_STATUSES = ("completed", "failed", "cancelled")
 
+# Daily-limit reasons returned by is_daily_limit_exceeded().
+DAILY_LIMIT_REASON_PER_USER = "per_user"
+DAILY_LIMIT_REASON_TOTAL = "total"
+
+# The daily counter window is the Asia/Shanghai (UTC+8) calendar day, so the
+# boundary does not drift with the server timezone (production runs in UTC).
+DAILY_LIMIT_TIMEZONE = timezone(timedelta(hours=8))
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def daily_window_start_iso(now: Optional[datetime] = None) -> str:
+    """UTC ISO timestamp for 00:00 (UTC+8) of the calendar day of ``now``."""
+    moment = now or datetime.now(DAILY_LIMIT_TIMEZONE)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    start = moment.astimezone(DAILY_LIMIT_TIMEZONE).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return start.astimezone(timezone.utc).isoformat()
+
+
+def is_daily_limit_exceeded(
+    user_count: int,
+    total_count: int,
+    per_user_limit: int,
+    total_limit: int,
+) -> Optional[str]:
+    """Return the reason the daily limit is hit, or ``None`` when within limits.
+
+    A limit value <= 0 means "unlimited". The comparison is ``>=`` because the
+    caller runs it *before* inserting the next task: when a user has already
+    created ``limit`` tasks today they cannot create another one, so at most
+    ``limit`` tasks are created per day. The per-user reason wins when both
+    limits are exhausted, since it is the more actionable message.
+    """
+    per_user_limit = int(per_user_limit or 0)
+    total_limit = int(total_limit or 0)
+    if per_user_limit > 0 and int(user_count or 0) >= per_user_limit:
+        return DAILY_LIMIT_REASON_PER_USER
+    if total_limit > 0 and int(total_count or 0) >= total_limit:
+        return DAILY_LIMIT_REASON_TOTAL
+    return None
 
 
 def image_cost(model: str, quantity: int) -> int:
@@ -77,6 +119,61 @@ class TaskService:
     def _update_task(self, task_id: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         response = supabase.table("video_tasks").update(patch).eq("id", task_id).execute()
         return response.data[0] if response.data else None
+
+    # ---------------------------------------------------------- daily limits
+    def _count_today_tasks(self, user_id: Optional[str] = None) -> int:
+        """Count today's generation tasks; ``video_tasks`` is the source of truth.
+
+        Passing ``user_id`` restricts the count to that user, omitting it counts
+        every task created today (whole-site). Images and videos share the same
+        table and are counted together.
+        """
+        query = (
+            supabase.table("video_tasks")
+            .select("id", count="exact")
+            .gte("created_at", daily_window_start_iso())
+        )
+        if user_id:
+            query = query.eq("user_id", user_id)
+        response = query.execute()
+        return int(response.count or 0)
+
+    def _check_daily_limit(self, user_id: str) -> None:
+        """Enforce the per-user / whole-site daily generation limits.
+
+        Must run before the task row is inserted. Raises
+        ``AIServiceException(DAILY_LIMIT_EXCEEDED, 429)`` when an active limit is
+        reached. Counter-read failures are logged and fail open: the credits
+        deduction (an atomic RPC) stays the authoritative gate, and a transient
+        read failure must not turn into a whole-site outage.
+        """
+        per_user_limit = int(settings.DAILY_TASK_LIMIT_PER_USER or 0)
+        total_limit = int(settings.DAILY_TASK_LIMIT_TOTAL or 0)
+        if per_user_limit <= 0 and total_limit <= 0:
+            return
+        try:
+            user_count = self._count_today_tasks(user_id) if per_user_limit > 0 else 0
+            total_count = self._count_today_tasks() if total_limit > 0 else 0
+        except Exception as exc:  # noqa: BLE001 - documented fail-open, see docstring
+            logger.error(
+                "Daily limit counter query failed for user %s: %s", user_id, exc
+            )
+            return
+        reason = is_daily_limit_exceeded(user_count, total_count, per_user_limit, total_limit)
+        if reason is None:
+            return
+        if reason == DAILY_LIMIT_REASON_PER_USER:
+            message = (
+                f"个人今日生成额度已用尽（今日已创建 {user_count} 次，"
+                f"上限 {per_user_limit} 次/天），请明天再试"
+            )
+        else:
+            message = (
+                f"全站今日生成额度已用尽（今日已创建 {total_count} 次，"
+                f"上限 {total_limit} 次/天），请明天再试"
+            )
+        logger.warning("Daily limit hit for user %s: %s", user_id, reason)
+        raise AIServiceException(message, error_code="DAILY_LIMIT_EXCEEDED", status_code=429)
 
     async def _charge_credits(self, task: Dict[str, Any]) -> None:
         """Check + deduct in a single RPC; a failure marks the task as failed."""
@@ -181,6 +278,7 @@ class TaskService:
         watermark: Optional[bool] = None,
         task_type: str = "image_model",
     ) -> Dict[str, Any]:
+        self._check_daily_limit(user_id)
         provider = get_provider(channel)
         quantity = max(int(quantity or 1), 1)
         reference_images = list(input_reference_urls or [])
@@ -314,6 +412,7 @@ class TaskService:
         reference_image_urls: Optional[List[str]] = None,
         duration_seconds: Optional[int] = None,
     ) -> Dict[str, Any]:
+        self._check_daily_limit(user_id)
         provider = get_provider(channel)
         watermark_value = bool(settings.GENERATION_WATERMARK if watermark is None else watermark)
 

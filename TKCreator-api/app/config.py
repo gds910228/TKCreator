@@ -85,6 +85,17 @@ class Settings(BaseSettings):
     MAX_CONCURRENT_TASKS: int = 5
     TASK_TIMEOUT_SECONDS: int = 600
 
+    # Daily generation limits (cost control). Images and videos are counted
+    # together against the video_tasks table, using the Asia/Shanghai (UTC+8)
+    # calendar day. A value of 0 disables the corresponding check.
+    # PER_USER default 10 keeps a normal user comfortably inside the monthly
+    # budget (see artifacts/rd_daily_limit_report.md) while still bounding
+    # abuse with the 20 initial credits.
+    DAILY_TASK_LIMIT_PER_USER: int = 10
+    # TOTAL is a whole-site last-resort guard; 0 means "no site-wide cap", so
+    # small deployments are unaffected until an operator sets a real number.
+    DAILY_TASK_LIMIT_TOTAL: int = 0
+
     # CORS
     CORS_ORIGINS: str = "*"
 

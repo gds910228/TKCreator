@@ -156,4 +156,7 @@ async def generation_config(current_user: dict = Depends(get_current_user)):
         },
         "video_credits_cost": VIDEO_CREDITS_COST,
         "image_model_costs": IMAGE_MODEL_COSTS,
+        # Read-only daily limits so the front-end can explain the quota (0 = no limit).
+        "daily_task_limit_per_user": int(settings.DAILY_TASK_LIMIT_PER_USER or 0),
+        "daily_task_limit_total": int(settings.DAILY_TASK_LIMIT_TOTAL or 0),
     }
