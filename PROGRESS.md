@@ -89,3 +89,4 @@
 - 代码改动：`app/config.py`、`app/main.py`、`providers/ark.py`（默认模型 + 尺寸映射）、`providers/durations.py`（视频 4~15s）、`app/services/task_service.py`、单测、前端 `types/database.ts` / `lib/api/tasks.ts` / 图片与视频生成页、新增两个迁移文件、`docs/ADAPTER_CONTRACT.md`、联调脚本注释。
 - 验证：后端 `pytest` 52 通过；前端 `tsc --noEmit` 通过；dev 库枚举回查含两个新值；本地等价实例浏览器验收 `/generate/image`、`/generate/video` 均 200，模型下拉分别含“方舟 Doubao Seedream 5.0 Pro”“方舟 Doubao Seedance 2.0 Mini”，console error 0、HTTP ≥400 计数 0。
 - 公网预览入口：从沙箱直连返回 `401 BuilderPreviewInvalid`（与上一轮一致的环境限制），因此平台内嵌环境的交互验收未完成。
+- 本轮提交：`4e4618d`（main，已推送）；代码与文档同属该提交，最终版本号以本文件所在提交为准。
