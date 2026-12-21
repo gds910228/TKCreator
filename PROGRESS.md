@@ -171,3 +171,20 @@
 - 已核实来源的官方介入入口：火山引擎控制台「支持 > 创建工单」（来源 `https://www.volcengine.cn/docs/84295`、`https://www.volcengine.com/docs/6581/81332`）；AIDAP 控制台 `https://console.volcengine.com/aidap`。
 - 交付：核查材料更新为 `artifacts/prod_supabase_create_unknown_cleanup_request.md`（新增 E10–E16 证据，含云侧 404 复核、本轮删除/重建被拒的 request_id、平台核查接口不存在）。
 - 本轮未改动应用代码，dev 预览与线上发布均无新增变更。
+
+## 本轮（第八轮：登记用户手工创建的生产工作区，核查凭证通道）
+
+- 用户诉求：Supabase 资源已创建好（工作区 `magic-maple-a73f83aj`），要求继续发布。
+- 本轮实测：
+  - 云侧工作区健康：`computes list` 显示 compute 已 Active；`branches get-default` → `br-droll-char-e485fcc0`（`main`，`Ready`）；`projects list --builder-env prod` → `workspace_status=Ready`、`auth={supabase: jwt, postgres: password}`。
+  - 台账登记：`builder.sh register <pid> supabase --env prod --external-id magic-maple-a73f83aj --certificate '{workspace_id,branch_id,region,workspace_status}'` → `code=0`、`data.instance.status=enable`（uuid `6a6b7243-b60c-468b-a8f9-56c128e9346f`），但 `app_env` 为空。
+  - 凭证通道核查（四路均未获得可用生产凭据）：
+    1. `builder.sh usage --env prod --types supabase` → `fields.reason="no supabase_url / service_role_key"`；
+    2. `byted-supabase-cli db connection-string --workspace-id magic-maple-a73f83aj --builder-env prod`（含 `--region`、`--branch-id` 变体）→ `AccountPermissionDenied`：账户 2101499038 无 `DescribeDBAccountConnection` 权限；
+    3. `byted-supabase-cli projects api-keys …`（json / pretty / env 三种格式）→ 密钥值均为 11 字符脱敏值，不是可用密钥；
+    4. 平台发布表单类型仅 `cloud_credentials / deployment_config / filed_domain_bind / certificate_config`，无提交环境变量值的私密表单；`create`（带既有工作区名）仍 `1000005 existing=2 max=1`（配额按台账计数，登记记录也占额）。
+  - 结论：外部手工创建 + 登记的工作区**拿不到连接证书**；应用的生产 Supabase 配置只能来自平台自己创建的资源（`create_resource` 返回的 `app_env`）。
+  - 处置：已按默认语义删除本轮登记记录（不触发云侧删除），台账恢复为仅残留 `create_unknown` 记录，配额复测 `existing=1 max=1`；用户手工创建的工作区 `magic-maple-a73f83aj` 未受影响（若走平台创建路径，可在控制台删除以免重复计费）。
+  - 残留记录删除闸本轮再次实测仍为 `code=1000009`（`request_id=2202cf29793ccc77b66ad140e1c1442a`）；其云侧资源已确认不存在（`WorkspaceNotFound`，见第七轮 E10/E11）。
+- 未完成：生产 Supabase 工作区就绪、4 项生产变量、6 个生产库迁移 SQL、线上发布与线上回归。
+- 本轮未改动应用代码。
