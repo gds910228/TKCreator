@@ -109,3 +109,9 @@ init.sh.local
 # Backup files
 *~
 *.backup
+
+# Dev runner state, generated build metadata
+.dev/
+tsconfig.tsbuildinfo
+supabase/.temp/
+TKCreator-api/public/uploads/

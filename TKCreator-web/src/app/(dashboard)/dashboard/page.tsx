@@ -33,6 +33,8 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null)
   const [pollingTaskIds, setPollingTaskIds] = useState<Set<string>>(new Set())
 
   // 监听localStorage变化，追踪是否有东西在清除认证信息
@@ -150,11 +152,34 @@ export default function DashboardPage() {
 
   // Cancel task
   const handleCancelTask = async (taskId: string) => {
+    setError("")
+    setNotice("")
+    setFallbackUrl(null)
     try {
       await tasksApi.deleteTask(taskId)
-      setTasks(prev => prev.filter(t => t.id !== taskId))
+      setTasks(prev =>
+        prev.map(t =>
+          t.id === taskId ? { ...t, status: 'cancelled' } : t
+        )
+      )
+      setPollingTaskIds(prev => {
+        const next = new Set(prev)
+        next.delete(taskId)
+        return next
+      })
+      setNotice("任务已取消，相关积分已退还")
     } catch (err: any) {
-      console.error("Failed to cancel task:", err)
+      logger.error('[Dashboard]', 'Failed to cancel task', {
+        error: err?.message,
+        status: err?.status
+      })
+      const message =
+        err?.status === 401 ? "未登录或登录已过期，请重新登录"
+        : err?.status === 403 ? "没有权限执行该操作"
+        : err?.status === 404 ? "任务不存在或已被删除"
+        : err?.status >= 500 ? `服务端错误（${err.status}），请稍后重试`
+        : err?.message || "取消失败"
+      setError(`取消失败：${message}`)
     }
   }
 
@@ -173,7 +198,7 @@ export default function DashboardPage() {
       userExists: !!user
     })
 
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+    const API_BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '').replace(/\/api\/v1$/, '')
 
     // 下载所有图片
     for (let index = 0; index < urls.length; index++) {
@@ -238,9 +263,10 @@ export default function DashboardPage() {
           error: error instanceof Error ? error.message : String(error),
           url
         })
-        // Fallback: open in new tab if download fails
-        logger.warn('[Download]', `Falling back to window.open for image ${index + 1}`)
-        window.open(url, '_blank')
+        // 不自动跳转：记录可复现的「在新标签页打开」入口
+        logger.warn('[Download]', `Providing manual open-in-new-tab link for image ${index + 1}`)
+        setFallbackUrl(url)
+        setError("直接下载失败，请点击“在新标签页打开”查看/保存结果")
       }
     }
 
@@ -266,6 +292,29 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold">工作台</h1>
         <p className="text-foreground-secondary">欢迎回来，开始创建您的AI内容</p>
       </div>
+
+      {/* Cancel/Download Feedback */}
+      {error && (
+        <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
+          <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+          <span className="flex-1">{error}</span>
+          {fallbackUrl && (
+            <a
+              href={fallbackUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary-400 underline whitespace-nowrap"
+            >
+              在新标签页打开
+            </a>
+          )}
+        </div>
+      )}
+      {notice && !error && (
+        <div className="p-3 bg-success/10 border border-success/20 rounded-lg text-success text-sm">
+          {notice}
+        </div>
+      )}
 
       {/* Quick Actions */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 overflow-hidden">

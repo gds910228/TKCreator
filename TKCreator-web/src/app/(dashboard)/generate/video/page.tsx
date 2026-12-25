@@ -4,7 +4,6 @@ import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import {
   Sparkles,
-  Plus,
   Film,
   RectangleHorizontal,
   RectangleVertical,
@@ -13,39 +12,49 @@ import {
   AlertCircle,
   X,
   Upload,
-  Image as ImageIcon,
+  RadioTower,
+  Webhook,
 } from "lucide-react"
 import {
   Button,
   Card,
   CardContent,
-  Input,
   Textarea,
   Select,
   SelectTrigger,
   SelectContent,
   SelectItem,
   SelectValue,
+  Switch,
 } from "@/components/ui"
-import { tasksApi, creditsApi, assetsApi, Task, CreateTaskRequest } from "@/lib/api"
-import { useAuthStore } from "@/lib/store"
+import {
+  tasksApi,
+  creditsApi,
+  assetsApi,
+  getGenerationConfig,
+  GENERATION_CHANNELS,
+  VIDEO_MODES,
+  FALLBACK_GENERATION_CONFIG,
+  describeApiError,
+  type Task,
+  type CreateTaskRequest,
+  type GenerationConfig,
+  type GenerationChannel,
+  type VideoMode,
+} from "@/lib/api"
 
 const models = [
   { id: "sora-2", name: "Sora-2", credits: "2积分", paid: false },
   { id: "sora-2-pro", name: "Sora-2 Pro", credits: "42积分", paid: false },
   { id: "veo3", name: "Veo3", credits: "11积分", paid: false },
-  { id: "veo3.1", name: "Veo3.1", credits: "11积分", paid: false, supportsStartEndFrames: true },
-  { id: "veo3.1-pro", name: "Veo3.1 Pro", credits: "53积分", paid: false, supportsStartEndFrames: true },
-  { id: "veo3.1-components", name: "Veo3.1 Components", credits: "11积分", paid: false, supportsThreeReferences: true },
+  { id: "veo3.1", name: "Veo3.1", credits: "11积分", paid: false },
+  { id: "veo3.1-pro", name: "Veo3.1 Pro", credits: "53积分", paid: false },
+  { id: "veo3.1-components", name: "Veo3.1 Components", credits: "11积分", paid: false },
+  // 火山方舟
+  { id: "doubao-seedance-2-0-mini-260615", name: "方舟 Doubao Seedance 2.0 Mini", credits: "5积分", paid: false },
 ]
 
-const durations = [
-  { id: "10", name: "10s 高清" },
-  { id: "15", name: "15s 高清" },
-  { id: "25", name: "25s 标清" },
-]
-
-// Credits cost mapping per model
+// Credits cost mapping per model（与后端 task_service.VIDEO_MODEL_COSTS 保持一致）
 // ⚠️ 重要修正：基于实际充值比例定价
 // - 兔子平台充值汇率：$5 = ￥3.5，即 $1 = ￥0.7
 // - 实际充值比例：￥79.2 = 1000积分（包年优惠），即 1积分 ≈ ￥0.0792
@@ -58,82 +67,72 @@ const durations = [
 // - veo3.1: $1 = ￥0.7
 // - veo3.1-pro: $5 = ￥3.5
 // - veo3.1-components: $1 = ￥0.7
-const CREDITS_COST: Record<string, Record<string, number>> = {
+const CREDITS_COST: Record<string, number> = {
   // sora-2: 成本￥0.07，定价2积分（￥0.1584，2.3倍利润，引流款）
-  "sora-2": { "10": 2, "15": 2, "25": 2 },
+  "sora-2": 2,
   // sora-2-pro: 成本￥2.8，定价42积分（￥3.3264，1.2倍利润）
-  "sora-2-pro": { "10": 42, "15": 42, "25": 42 },
+  "sora-2-pro": 42,
   // veo3: 成本￥0.7，定价11积分（￥0.8712，1.2倍利润）
-  "veo3": { "10": 11, "15": 11, "25": 11 },
+  "veo3": 11,
   // veo3.1: 成本￥0.7，定价11积分（￥0.8712，1.2倍利润）
-  "veo3.1": { "10": 11, "15": 11, "25": 11 },
+  "veo3.1": 11,
   // veo3.1-pro: 成本￥3.5，定价53积分（￥4.1976，1.2倍利润）
-  "veo3.1-pro": { "10": 53, "15": 53, "25": 53 },
+  "veo3.1-pro": 53,
   // veo3.1-components: 成本￥0.7，定价11积分（￥0.8712，1.2倍利润）
-  "veo3.1-components": { "10": 11, "15": 11, "25": 11 },
+  "veo3.1-components": 11,
+  // doubao-seedance-2-0-mini: 方舟模型，与后端 DEFAULT_VIDEO_COST 一致
+  "doubao-seedance-2-0-mini-260615": 5,
 }
+
+interface UploadedImage {
+  preview: string
+  url: string
+}
+
+const emptyImage: UploadedImage = { preview: "", url: "" }
 
 export default function VideoGeneratePage() {
   const router = useRouter()
-  const { token } = useAuthStore()
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const firstFrameInputRef = useRef<HTMLInputElement>(null)
+  const lastFrameInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
   const [uploadingImage, setUploadingImage] = useState(false)
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
+  const [config, setConfig] = useState<GenerationConfig>(FALLBACK_GENERATION_CONFIG)
+
+  const [mode, setMode] = useState<VideoMode>("first_frame")
+  const [firstFrame, setFirstFrame] = useState<UploadedImage>(emptyImage)
+  const [lastFrame, setLastFrame] = useState<UploadedImage>(emptyImage)
+  const [referenceImages, setReferenceImages] = useState<UploadedImage[]>([])
 
   const [form, setForm] = useState({
     model: "sora-2",
-    imageUrl: "",
     prompt: "",
     aspectRatio: "9:16",
-    duration: "10",
     quantity: 1,
-    startFrameUrl: "",
-    endFrameUrl: "",
-    referenceImages: ["", "", ""], // For veo3.1-components
+    channel: "rabbit" as GenerationChannel,
+    duration: FALLBACK_GENERATION_CONFIG.durations[1].id, // 10 秒
+    watermark: FALLBACK_GENERATION_CONFIG.watermarkDefault,
   })
 
-  const [selectedImage, setSelectedImage] = useState<{
-    file: File | null
-    preview: string
-    url: string
-  }>({
-    file: null,
-    preview: "",
-    url: ""
-  })
-
-  const [selectedStartFrame, setSelectedStartFrame] = useState<{
-    file: File | null
-    preview: string
-    url: string
-  }>({
-    file: null,
-    preview: "",
-    url: ""
-  })
-
-  const [selectedEndFrame, setSelectedEndFrame] = useState<{
-    file: File | null
-    preview: string
-    url: string
-  }>({
-    file: null,
-    preview: "",
-    url: ""
-  })
-
-  const [selectedReferenceImages, setSelectedReferenceImages] = useState<{
-    file: File | null
-    preview: string
-    url: string
-  }[]>([
-    { file: null, preview: "", url: "" },
-    { file: null, preview: "", url: "" },
-    { file: null, preview: "", url: "" },
-  ])
+  // Load generation config (通道 / 允许时长 / 水印默认值)
+  useEffect(() => {
+    let mounted = true
+    getGenerationConfig().then((cfg) => {
+      if (!mounted) return
+      setConfig(cfg)
+      setForm((f) => ({
+        ...f,
+        duration: cfg.durations[1]?.id ?? cfg.durations[0]?.id ?? f.duration,
+        watermark: cfg.watermarkDefault,
+      }))
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   // Load credits balance on mount
   useEffect(() => {
@@ -152,7 +151,7 @@ export default function VideoGeneratePage() {
   useEffect(() => {
     const loadTasks = async () => {
       try {
-        const response = await tasksApi.getTasks({ limit: 5 })
+        const response = await tasksApi.getTasks({ task_type: "video_model", limit: 5 })
         setRecentTasks(response.data)
       } catch (err) {
         console.error("Failed to load tasks:", err)
@@ -162,276 +161,97 @@ export default function VideoGeneratePage() {
   }, [])
 
   const calculateCredits = () => {
-    const modelCost = CREDITS_COST[form.model]?.[form.duration] || 10
+    // 与后端计费一致：按模型一口价（未知模型按 DEFAULT_VIDEO_COST=5 估算）
+    const modelCost = CREDITS_COST[form.model] ?? 5
     return modelCost * form.quantity
   }
 
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const uploadFile = async (file: File): Promise<UploadedImage> => {
+    const formData = new FormData()
+    formData.append("file", file)
+    formData.append("is_public", "false")
+    const asset = await assetsApi.uploadAsset(formData)
+    return { preview: URL.createObjectURL(file), url: asset.file_url }
+  }
+
+  const validateFile = (file: File): string | null => {
+    if (!file.type.startsWith("image/")) return "请选择图片文件"
+    if (file.size > 10 * 1024 * 1024) return "图片大小不能超过10MB"
+    return null
+  }
+
+  const handleSingleUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    setter: (img: UploadedImage) => void
+  ) => {
     const file = e.target.files?.[0]
     if (!file) return
-
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      setError('请选择图片文件')
+    const invalid = validateFile(file)
+    if (invalid) {
+      setError(invalid)
       return
     }
-
-    // Validate file size (max 10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      setError('图片大小不能超过10MB')
-      return
-    }
-
-    setError('')
+    setError("")
     setUploadingImage(true)
-
     try {
-      // Create preview
-      const preview = URL.createObjectURL(file)
-      setSelectedImage({
-        file,
-        preview,
-        url: ''
-      })
-
-      // Upload to server
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('is_public', 'false')
-
-      const asset = await assetsApi.uploadAsset(formData)
-
-      // Update state with uploaded image URL
-      setSelectedImage({
-        file,
-        preview,
-        url: asset.file_url
-      })
-
-      setForm({ ...form, imageUrl: asset.file_url })
-    } catch (err: any) {
-      console.error('Failed to upload image:', err)
-      setError(err.message || '图片上传失败，请重试')
-      setSelectedImage({
-        file: null,
-        preview: '',
-        url: ''
-      })
+      const uploaded = await uploadFile(file)
+      setter(uploaded)
+    } catch (err) {
+      setError(describeApiError(err))
     } finally {
       setUploadingImage(false)
+      if (e.target) e.target.value = ""
     }
   }
 
-  const handleRemoveImage = () => {
-    setSelectedImage({
-      file: null,
-      preview: '',
-      url: ''
-    })
-    setForm({ ...form, imageUrl: '' })
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-    }
-  }
-
-  const handleStartFrameSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith('image/')) {
-      setError('请选择图片文件')
+  const handleReferenceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files || files.length === 0) return
+    const room = 4 - referenceImages.length
+    if (room <= 0) {
+      setError("参考图最多上传4张")
       return
     }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setError('图片大小不能超过10MB')
-      return
-    }
-
-    setError('')
+    setError("")
     setUploadingImage(true)
-
+    const added: UploadedImage[] = []
     try {
-      const preview = URL.createObjectURL(file)
-      setSelectedStartFrame({
-        file,
-        preview,
-        url: ''
-      })
-
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('is_public', 'false')
-
-      const asset = await assetsApi.uploadAsset(formData)
-
-      setSelectedStartFrame({
-        file,
-        preview,
-        url: asset.file_url
-      })
-
-      setForm({ ...form, startFrameUrl: asset.file_url })
-    } catch (err: any) {
-      console.error('Failed to upload start frame:', err)
-      setError(err.message || '首帧上传失败，请重试')
-      setSelectedStartFrame({
-        file: null,
-        preview: '',
-        url: ''
-      })
-    } finally {
-      setUploadingImage(false)
-    }
-  }
-
-  const handleEndFrameSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith('image/')) {
-      setError('请选择图片文件')
-      return
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setError('图片大小不能超过10MB')
-      return
-    }
-
-    setError('')
-    setUploadingImage(true)
-
-    try {
-      const preview = URL.createObjectURL(file)
-      setSelectedEndFrame({
-        file,
-        preview,
-        url: ''
-      })
-
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('is_public', 'false')
-
-      const asset = await assetsApi.uploadAsset(formData)
-
-      setSelectedEndFrame({
-        file,
-        preview,
-        url: asset.file_url
-      })
-
-      setForm({ ...form, endFrameUrl: asset.file_url })
-    } catch (err: any) {
-      console.error('Failed to upload end frame:', err)
-      setError(err.message || '尾帧上传失败，请重试')
-      setSelectedEndFrame({
-        file: null,
-        preview: '',
-        url: ''
-      })
-    } finally {
-      setUploadingImage(false)
-    }
-  }
-
-  const handleReferenceImageSelect = async (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith('image/')) {
-      setError('请选择图片文件')
-      return
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setError('图片大小不能超过10MB')
-      return
-    }
-
-    setError('')
-    setUploadingImage(true)
-
-    try {
-      const preview = URL.createObjectURL(file)
-      const newSelectedImages = [...selectedReferenceImages]
-      newSelectedImages[index] = {
-        file,
-        preview,
-        url: ''
+      for (const file of Array.from(files).slice(0, room)) {
+        const invalid = validateFile(file)
+        if (invalid) {
+          setError(invalid)
+          continue
+        }
+        added.push(await uploadFile(file))
       }
-      setSelectedReferenceImages(newSelectedImages)
-
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('is_public', 'false')
-
-      const asset = await assetsApi.uploadAsset(formData)
-
-      newSelectedImages[index] = {
-        file,
-        preview,
-        url: asset.file_url
-      }
-      setSelectedReferenceImages(newSelectedImages)
-
-      const newReferenceImages = [...form.referenceImages]
-      newReferenceImages[index] = asset.file_url
-      setForm({ ...form, referenceImages: newReferenceImages })
-    } catch (err: any) {
-      console.error('Failed to upload reference image:', err)
-      setError(err.message || '参考图上传失败，请重试')
-      const newSelectedImages = [...selectedReferenceImages]
-      newSelectedImages[index] = {
-        file: null,
-        preview: '',
-        url: ''
-      }
-      setSelectedReferenceImages(newSelectedImages)
+      if (added.length > 0) setReferenceImages((prev) => [...prev, ...added])
+    } catch (err) {
+      setError(describeApiError(err))
     } finally {
       setUploadingImage(false)
+      if (e.target) e.target.value = ""
     }
-  }
-
-  const removeStartFrame = () => {
-    setSelectedStartFrame({
-      file: null,
-      preview: '',
-      url: ''
-    })
-    setForm({ ...form, startFrameUrl: '' })
-  }
-
-  const removeEndFrame = () => {
-    setSelectedEndFrame({
-      file: null,
-      preview: '',
-      url: ''
-    })
-    setForm({ ...form, endFrameUrl: '' })
-  }
-
-  const removeReferenceImage = (index: number) => {
-    const newSelectedImages = [...selectedReferenceImages]
-    newSelectedImages[index] = {
-      file: null,
-      preview: '',
-      url: ''
-    }
-    setSelectedReferenceImages(newSelectedImages)
-
-    const newReferenceImages = [...form.referenceImages]
-    newReferenceImages[index] = ""
-    setForm({ ...form, referenceImages: newReferenceImages })
   }
 
   const handleSubmit = async () => {
     setError("")
 
-    // Validation
     if (!form.prompt) {
       setError("请输入提示词")
+      return
+    }
+
+    // 三种互斥模式各自的上传校验
+    if (mode === "first_frame" && !firstFrame.url) {
+      setError("首帧模式需要上传一张首帧图片")
+      return
+    }
+    if (mode === "first_last" && (!firstFrame.url || !lastFrame.url)) {
+      setError("首尾帧模式需要同时上传首帧和尾帧图片")
+      return
+    }
+    if (mode === "reference_images" && referenceImages.length === 0) {
+      setError("多张参考图模式至少需要上传一张参考图")
       return
     }
 
@@ -443,61 +263,112 @@ export default function VideoGeneratePage() {
 
     setLoading(true)
     try {
-      // Build input_params based on model type
-      let inputParams: any = {
+      const durationSeconds = parseInt(form.duration, 10)
+      const referenceUrls = referenceImages.map((img) => img.url)
+
+      const inputParams: Record<string, unknown> = {
         prompt: form.prompt,
         aspect_ratio: form.aspectRatio,
-        duration: parseInt(form.duration),
         quantity: form.quantity,
+        channel: form.channel,
+        watermark: form.watermark,
+        mode,
+        duration_seconds: durationSeconds,
+        // 兼容既有后端读取的字段名
+        duration: durationSeconds,
       }
 
-      // Handle different image requirements based on model
-      const selectedModel = models.find(m => m.id === form.model)
-
-      if (selectedModel?.supportsStartEndFrames) {
-        // veo3.1 and veo3.1-pro: use start_frame_url and end_frame_url (optional)
-        if (form.startFrameUrl) {
-          inputParams.start_frame_url = form.startFrameUrl
-        }
-        if (form.endFrameUrl) {
-          inputParams.end_frame_url = form.endFrameUrl
-        }
-      } else if (selectedModel?.supportsThreeReferences) {
-        // veo3.1-components: use reference_images array
-        const validReferences = form.referenceImages.filter(url => url !== "")
-        if (validReferences.length > 0) {
-          inputParams.reference_images = validReferences
-        }
+      if (mode === "first_frame") {
+        inputParams.first_frame_url = firstFrame.url
+        inputParams.product_image_url = firstFrame.url
+      } else if (mode === "first_last") {
+        inputParams.first_frame_url = firstFrame.url
+        inputParams.last_frame_url = lastFrame.url
+        inputParams.product_image_url = firstFrame.url
       } else {
-        // Other models: use single image_url
-        if (form.imageUrl) {
-          inputParams.product_image_url = form.imageUrl
-        }
+        // 多张参考图：每张以 role=reference_image 语义提交
+        inputParams.reference_image_urls = referenceUrls
+        inputParams.reference_images = referenceUrls.map((url) => ({
+          role: "reference_image" as const,
+          url,
+        }))
       }
 
-      // Create task via API
       const taskData: CreateTaskRequest = {
         task_type: "video_model",
-        model: form.model as any,
+        model: form.model as CreateTaskRequest["model"],
         input_params: inputParams,
       }
 
-      const task = await tasksApi.createTask(taskData)
-      console.log("Task created:", task)
+      await tasksApi.createTask(taskData)
 
-      // Reload credits balance
       const credits = await creditsApi.getCredits()
       setCreditsBalance(credits.balance)
 
-      // Redirect to dashboard
       router.push("/dashboard")
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to create task:", err)
-      setError(err.message || "创建任务失败，请稍后重试")
+      setError(describeApiError(err))
     } finally {
       setLoading(false)
     }
   }
+
+  const renderUploadSlot = (
+    label: string,
+    hint: string,
+    image: UploadedImage,
+    inputRef: React.RefObject<HTMLInputElement>,
+    onClear: () => void
+  ) => (
+    <div>
+      <label className="block text-sm font-medium mb-2">{label}</label>
+      <p className="text-xs text-foreground-muted mb-2">{hint}</p>
+      {image.preview ? (
+        <div className="relative w-full h-40 border rounded-lg overflow-hidden">
+          <img src={image.preview} alt={label} className="w-full h-full object-cover" />
+          <button
+            onClick={onClear}
+            className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
+            disabled={uploadingImage}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => handleSingleUpload(e, label === "尾帧图片" ? setLastFrame : setFirstFrame)}
+            className="hidden"
+            disabled={uploadingImage}
+          />
+          <Button
+            variant="outline"
+            className="w-full h-24"
+            onClick={() => inputRef.current?.click()}
+            disabled={uploadingImage}
+          >
+            <div className="flex flex-col items-center gap-2">
+              {uploadingImage ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-sm">上传中...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-5 h-5" />
+                  <span className="text-sm">点击上传图片</span>
+                </>
+              )}
+            </div>
+          </Button>
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -529,12 +400,8 @@ export default function VideoGeneratePage() {
                       <SelectItem key={model.id} value={model.id}>
                         <div className="flex items-center gap-2">
                           <span>{model.name}</span>
-                          {model.paid && (
-                            <span className="text-xs text-warning">付费功能</span>
-                          )}
-                          <span className="text-xs text-foreground-muted">
-                            {model.credits}
-                          </span>
+                          {model.paid && <span className="text-xs text-warning">付费功能</span>}
+                          <span className="text-xs text-foreground-muted">{model.credits}</span>
                         </div>
                       </SelectItem>
                     ))}
@@ -542,270 +409,117 @@ export default function VideoGeneratePage() {
                 </Select>
               </div>
 
-              {/* Image Upload - Dynamic based on model */}
-              {(() => {
-                const selectedModel = models.find(m => m.id === form.model)
-
-                // veo3.1 and veo3.1-pro: Start and End frames (optional)
-                if (selectedModel?.supportsStartEndFrames) {
-                  return (
-                    <div className="space-y-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-2">首帧图片（可选）</label>
-                        <p className="text-sm text-foreground-muted mb-2">
-                          上传视频的第一帧图片，可提升生成效果
-                        </p>
-
-                        {selectedStartFrame.preview ? (
-                          <div className="relative w-full h-40 border rounded-lg overflow-hidden">
-                            <img
-                              src={selectedStartFrame.preview}
-                              alt="Start frame preview"
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              onClick={removeStartFrame}
-                              className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
-                              disabled={uploadingImage}
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={handleStartFrameSelect}
-                              className="hidden"
-                              id="start-frame-input"
-                              disabled={uploadingImage}
-                            />
-                            <Button
-                              variant="outline"
-                              className="w-full h-24"
-                              onClick={() => document.getElementById('start-frame-input')?.click()}
-                              disabled={uploadingImage}
-                            >
-                              <div className="flex flex-col items-center gap-2">
-                                {uploadingImage ? (
-                                  <>
-                                    <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-                                    <span className="text-sm">上传中...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Upload className="w-5 h-5" />
-                                    <span className="text-sm">点击上传首帧图片</span>
-                                  </>
-                                )}
-                              </div>
-                            </Button>
-                          </>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium mb-2">尾帧图片（可选）</label>
-                        <p className="text-sm text-foreground-muted mb-2">
-                          上传视频的最后一帧图片，可提升生成效果
-                        </p>
-
-                        {selectedEndFrame.preview ? (
-                          <div className="relative w-full h-40 border rounded-lg overflow-hidden">
-                            <img
-                              src={selectedEndFrame.preview}
-                              alt="End frame preview"
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              onClick={removeEndFrame}
-                              className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
-                              disabled={uploadingImage}
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={handleEndFrameSelect}
-                              className="hidden"
-                              id="end-frame-input"
-                              disabled={uploadingImage}
-                            />
-                            <Button
-                              variant="outline"
-                              className="w-full h-24"
-                              onClick={() => document.getElementById('end-frame-input')?.click()}
-                              disabled={uploadingImage}
-                            >
-                              <div className="flex flex-col items-center gap-2">
-                                {uploadingImage ? (
-                                  <>
-                                    <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-                                    <span className="text-sm">上传中...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Upload className="w-5 h-5" />
-                                    <span className="text-sm">点击上传尾帧图片</span>
-                                  </>
-                                )}
-                              </div>
-                            </Button>
-                          </>
-                        )}
-                      </div>
-
-                      <p className="text-xs text-foreground-muted">
-                        支持 JPG、PNG、WEBP 格式，最大10MB。首尾帧同时上传可获得最佳效果。
-                      </p>
-                    </div>
-                  )
-                }
-
-                // veo3.1-components: 3 reference images
-                if (selectedModel?.supportsThreeReferences) {
-                  return (
-                    <div className="space-y-4">
-                      <label className="block text-sm font-medium mb-2">参考图片（最多3张）</label>
-                      <p className="text-sm text-foreground-muted mb-2">
-                        上传1-3张参考图片
-                      </p>
-
-                      {selectedReferenceImages.map((selectedImage, index) => (
-                        <div key={index}>
-                          <label className="block text-sm text-foreground-muted mb-2">
-                            参考图 {index + 1}
-                          </label>
-
-                          {selectedImage.preview ? (
-                            <div className="relative w-full h-40 border rounded-lg overflow-hidden">
-                              <img
-                                src={selectedImage.preview}
-                                alt={`Reference ${index + 1} preview`}
-                                className="w-full h-full object-cover"
-                              />
-                              <button
-                                onClick={() => removeReferenceImage(index)}
-                                className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
-                                disabled={uploadingImage}
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handleReferenceImageSelect(index, e)}
-                                className="hidden"
-                                id={`reference-image-input-${index}`}
-                                disabled={uploadingImage}
-                              />
-                              <Button
-                                variant="outline"
-                                className="w-full h-24"
-                                onClick={() => document.getElementById(`reference-image-input-${index}`)?.click()}
-                                disabled={uploadingImage}
-                              >
-                                <div className="flex flex-col items-center gap-2">
-                                  {uploadingImage ? (
-                                    <>
-                                      <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-                                      <span className="text-sm">上传中...</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Upload className="w-5 h-5" />
-                                      <span className="text-sm">点击上传参考图 {index + 1}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      ))}
-
-                      <p className="text-xs text-foreground-muted">
-                        支持 JPG、PNG、WEBP 格式，最大10MB
-                      </p>
-                    </div>
-                  )
-                }
-
-                // Default: Single image upload
-                return (
-                  <div>
-                    <label className="block text-sm font-medium mb-2">参考图片</label>
-                    <p className="text-sm text-foreground-muted mb-2">
-                      可选择上传1张图片作为参考，禁止上传包含真人、版权侵权或其他违规内容的图片
-                    </p>
-
-                    {selectedImage.preview ? (
-                      <div className="relative w-full h-40 border rounded-lg overflow-hidden">
-                        <img
-                          src={selectedImage.preview}
-                          alt="Preview"
-                          className="w-full h-full object-cover"
+              {/* 视频模式：三种互斥，单选 */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  <span className="text-error">*</span> 视频模式（三选一）
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {VIDEO_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMode(m.id)}
+                      className={`p-3 rounded-lg border text-left transition-colors ${
+                        mode === m.id
+                          ? "border-primary-500 bg-primary-500/10"
+                          : "border-border hover:border-border-hover"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <div
+                          className={`w-3.5 h-3.5 rounded-full border ${
+                            mode === m.id ? "bg-primary-500 border-primary-500" : "border-border"
+                          }`}
                         />
-                        <button
-                          onClick={handleRemoveImage}
-                          className="absolute top-2 right-2 p-1 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
-                          disabled={uploadingImage}
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                        {uploadingImage && (
-                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                            <div className="text-white text-sm">上传中...</div>
-                          </div>
-                        )}
+                        <span className="font-medium text-sm">{m.name}</span>
                       </div>
-                    ) : (
-                      <>
+                      <p className="text-xs text-foreground-muted">{m.description}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 首帧模式：只上传首帧 */}
+              {mode === "first_frame" && (
+                <div>
+                  {renderUploadSlot(
+                    "首帧图片",
+                    "仅上传首帧，禁止上传包含真人、版权侵权或其他违规内容的图片",
+                    firstFrame,
+                    firstFrameInputRef,
+                    () => setFirstFrame(emptyImage)
+                  )}
+                </div>
+              )}
+
+              {/* 首尾帧模式：首帧 + 尾帧两个明确上传位 */}
+              {mode === "first_last" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {renderUploadSlot(
+                    "首帧图片",
+                    "视频起始帧",
+                    firstFrame,
+                    firstFrameInputRef,
+                    () => setFirstFrame(emptyImage)
+                  )}
+                  {renderUploadSlot(
+                    "尾帧图片",
+                    "视频结束帧",
+                    lastFrame,
+                    lastFrameInputRef,
+                    () => setLastFrame(emptyImage)
+                  )}
+                </div>
+              )}
+
+              {/* 多张参考图模式 */}
+              {mode === "reference_images" && (
+                <div>
+                  <label className="block text-sm font-medium mb-2">参考图（最多4张）</label>
+                  <p className="text-xs text-foreground-muted mb-2">
+                    每张图片将以 role=reference_image 语义提交给后端
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {referenceImages.map((img, index) => (
+                      <div key={index} className="relative aspect-square rounded-lg overflow-hidden border border-border">
+                        <img src={img.preview} alt={`参考图 ${index + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          onClick={() => setReferenceImages((prev) => prev.filter((_, i) => i !== index))}
+                          className="absolute top-1 right-1 p-1 bg-black/60 hover:bg-black/80 rounded-full text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                        <div className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-xs px-2 py-1">
+                          reference_image {index + 1}
+                        </div>
+                      </div>
+                    ))}
+                    {referenceImages.length < 4 && (
+                      <label className="aspect-square rounded-lg border-2 border-dashed border-border hover:border-primary-500 flex items-center justify-center cursor-pointer transition-colors">
                         <input
-                          ref={fileInputRef}
                           type="file"
                           accept="image/*"
-                          onChange={handleImageSelect}
+                          multiple
+                          onChange={handleReferenceUpload}
                           className="hidden"
                           disabled={uploadingImage}
                         />
-                        <Button
-                          variant="outline"
-                          className="w-full h-24"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={uploadingImage}
-                        >
-                          <div className="flex flex-col items-center gap-2">
-                            {uploadingImage ? (
-                              <>
-                                <div className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-                                <span className="text-sm">上传中...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="w-5 h-5" />
-                                <span className="text-sm">点击上传图片</span>
-                              </>
-                            )}
-                          </div>
-                        </Button>
-                      </>
+                        <div className="text-center">
+                          {uploadingImage ? (
+                            <div className="w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                          ) : (
+                            <>
+                              <Upload className="w-6 h-6 text-foreground-muted mx-auto mb-1" />
+                              <span className="text-xs text-foreground-muted">上传</span>
+                            </>
+                          )}
+                        </div>
+                      </label>
                     )}
-
-                    <p className="text-xs text-foreground-muted mt-2">
-                      支持 JPG、PNG、WEBP 格式，最大10MB
-                    </p>
                   </div>
-                )
-              })()}
+                </div>
+              )}
 
               {/* Prompt */}
               <div>
@@ -826,6 +540,59 @@ export default function VideoGeneratePage() {
               {/* Generation Config */}
               <div className="space-y-4">
                 <h4 className="font-medium">生成配置</h4>
+
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Channel */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2 flex items-center gap-1">
+                      <RadioTower className="w-3.5 h-3.5" />
+                      通道
+                    </label>
+                    <Select
+                      value={form.channel}
+                      onValueChange={(value) => setForm({ ...form, channel: value as GenerationChannel })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择通道" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {GENERATION_CHANNELS.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Duration */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      时长
+                    </label>
+                    <Select
+                      value={form.duration}
+                      onValueChange={(value) => setForm({ ...form, duration: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择时长" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {config.durations.map((d) => (
+                          <SelectItem key={d.id} value={d.id}>
+                            {d.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <p className="text-xs text-foreground-muted">
+                  {config.source === "backend"
+                    ? "时长选项来自后端可用模型配置。"
+                    : "时长选项当前为前端预置兜底；后端配置接口就绪后将自动替换。提交时按所选值原样传给后端。"}
+                </p>
 
                 <div className="grid grid-cols-3 gap-4">
                   {/* Aspect Ratio */}
@@ -859,25 +626,18 @@ export default function VideoGeneratePage() {
                     </div>
                   </div>
 
-                  {/* Duration */}
+                  {/* Watermark */}
                   <div>
-                    <label className="block text-sm text-foreground-muted mb-2">
-                      时长/清晰度
+                    <label className="block text-sm text-foreground-muted mb-2 flex items-center gap-1">
+                      <Webhook className="w-3.5 h-3.5" />
+                      水印
                     </label>
-                    <div className="flex flex-col gap-1">
-                      {durations.map((d) => (
-                        <button
-                          key={d.id}
-                          className={`px-3 py-2 rounded-lg text-sm ${
-                            form.duration === d.id
-                              ? "bg-primary-500/10 text-primary-400"
-                              : "hover:bg-surface-hover"
-                          } transition-colors`}
-                          onClick={() => setForm({ ...form, duration: d.id })}
-                        >
-                          {d.name}
-                        </button>
-                      ))}
+                    <div className="flex items-center gap-3 p-3 rounded-lg border border-border">
+                      <Switch
+                        checked={form.watermark}
+                        onCheckedChange={(checked) => setForm({ ...form, watermark: checked })}
+                      />
+                      <span className="text-sm">{form.watermark ? "添加水印" : "不添加水印"}</span>
                     </div>
                   </div>
 
@@ -889,12 +649,7 @@ export default function VideoGeneratePage() {
                     <div className="flex items-center gap-2">
                       <button
                         className="p-2 rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                        onClick={() =>
-                          setForm({
-                            ...form,
-                            quantity: Math.max(1, form.quantity - 1),
-                          })
-                        }
+                        onClick={() => setForm({ ...form, quantity: Math.max(1, form.quantity - 1) })}
                         disabled={form.quantity <= 1}
                       >
                         <ChevronDown className="w-4 h-4" />
@@ -902,12 +657,7 @@ export default function VideoGeneratePage() {
                       <span className="w-8 text-center">{form.quantity}</span>
                       <button
                         className="p-2 rounded-lg hover:bg-surface-hover"
-                        onClick={() =>
-                          setForm({
-                            ...form,
-                            quantity: Math.min(10, form.quantity + 1),
-                          })
-                        }
+                        onClick={() => setForm({ ...form, quantity: Math.min(10, form.quantity + 1) })}
                       >
                         <ChevronUp className="w-4 h-4" />
                       </button>
@@ -930,7 +680,7 @@ export default function VideoGeneratePage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-foreground-secondary">剩余积分</span>
-                <span className={`font-semibold ${creditsBalance < calculateCredits() ? 'text-error' : 'text-foreground'}`}>
+                <span className={`font-semibold ${creditsBalance < calculateCredits() ? "text-error" : "text-foreground"}`}>
                   {creditsBalance} 积分
                 </span>
               </div>
@@ -944,7 +694,7 @@ export default function VideoGeneratePage() {
                 className="w-full"
                 onClick={handleSubmit}
                 loading={loading}
-                disabled={!form.prompt || calculateCredits() > creditsBalance}
+                disabled={!form.prompt || uploadingImage || calculateCredits() > creditsBalance}
               >
                 <Sparkles className="w-4 h-4 mr-2" />
                 {calculateCredits() > creditsBalance ? "积分不足" : "生成"}
@@ -966,9 +716,7 @@ export default function VideoGeneratePage() {
                 <div className="text-center py-8">
                   <Film className="w-10 h-10 text-foreground-muted mx-auto mb-3" />
                   <p className="text-sm text-foreground-secondary">暂无任务记录</p>
-                  <p className="text-xs text-foreground-muted">
-                    创建您的第一个视频生成任务
-                  </p>
+                  <p className="text-xs text-foreground-muted">创建您的第一个视频生成任务</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -980,13 +728,13 @@ export default function VideoGeneratePage() {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-medium text-foreground">
-                          {task.task_type === 'video_model' ? '视频生成' : task.task_type}
+                          {task.task_type === "video_model" ? "视频生成" : task.task_type}
                         </span>
                         <span className={`text-xs px-2 py-1 rounded ${
-                          task.status === 'completed' ? 'bg-green-500/20 text-green-400' :
-                          task.status === 'processing' ? 'bg-blue-500/20 text-blue-400' :
-                          task.status === 'failed' ? 'bg-error/20 text-error' :
-                          'bg-foreground-muted/20 text-foreground-muted'
+                          task.status === "completed" ? "bg-success/20 text-success" :
+                          task.status === "processing" ? "bg-info/20 text-info" :
+                          task.status === "failed" ? "bg-error/20 text-error" :
+                          "bg-foreground-muted/20 text-foreground-muted"
                         }`}>
                           {task.status}
                         </span>

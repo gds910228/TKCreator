@@ -25,9 +25,20 @@ import {
   SelectItem,
   SelectValue,
   Progress,
+  Switch,
 } from "@/components/ui"
-import { tasksApi, creditsApi, assetsApi, type Task, type CreateTaskRequest } from "@/lib/api"
-import { useAuthStore } from "@/lib/store"
+import {
+  tasksApi,
+  creditsApi,
+  getGenerationConfig,
+  GENERATION_CHANNELS,
+  FALLBACK_GENERATION_CONFIG,
+  describeApiError,
+  type Task,
+  type CreateTaskRequest,
+  type GenerationChannel,
+  type GenerationConfig,
+} from "@/lib/api"
 
 const models = [
   // Nano Banana 系列
@@ -39,6 +50,8 @@ const models = [
   // Flux Kontext 系列
   { id: "flux-kontext-pro", name: "Flux Kontext Pro", credits: 3, paid: false },
   { id: "flux-kontext-max", name: "Flux Kontext Max", credits: 6, paid: false },
+  // 火山方舟
+  { id: "doubao-seedream-5-0-pro-260628", name: "方舟 Doubao Seedream 5.0 Pro", credits: 3, paid: false },
 ]
 
 const sizes = [
@@ -78,6 +91,8 @@ const CREDITS_COST: Record<string, number> = {
   "flux-kontext-pro": 3,
   // flux-kontext-max: 成本￥0.28，定价6积分（￥0.4752，1.7倍利润）
   "flux-kontext-max": 6,
+  // doubao-seedream-5-0-pro: 远程新增方舟模型，定价3积分
+  "doubao-seedream-5-0-pro-260628": 3,
 }
 
 const statusLabels: Record<string, string> = {
@@ -96,13 +111,31 @@ export default function ImageGeneratePage() {
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
   const [uploadedImages, setUploadedImages] = useState<string[]>([]) // 改为数组，支持多张图片
+  const [config, setConfig] = useState<GenerationConfig>(FALLBACK_GENERATION_CONFIG)
+  const [notice, setNotice] = useState("")
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     model: "nano-banana",
     prompt: "",
     size: "1:1",
     quantity: 1,
+    channel: "rabbit" as GenerationChannel,
+    watermark: FALLBACK_GENERATION_CONFIG.watermarkDefault,
   })
+
+  // Load generation config（水印默认值 / 通道）
+  useEffect(() => {
+    let mounted = true
+    getGenerationConfig().then((cfg) => {
+      if (!mounted) return
+      setConfig(cfg)
+      setForm((f) => ({ ...f, watermark: cfg.watermarkDefault }))
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   // Load credits balance on mount
   useEffect(() => {
@@ -159,6 +192,8 @@ export default function ImageGeneratePage() {
           prompt: form.prompt,
           size: form.size,
           quantity: form.quantity,  // 添加生成数量参数
+          channel: form.channel,
+          watermark: form.watermark,
           ...(uploadedImages.length > 0 && { input_reference_urls: uploadedImages }),
         },
       }
@@ -170,25 +205,47 @@ export default function ImageGeneratePage() {
       setCreditsBalance(credits.balance)
 
       router.push("/dashboard")
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to create task:", err)
-      setError(err.message || "创建任务失败，请稍后重试")
+      setError(describeApiError(err))
     } finally {
       setLoading(false)
     }
   }
 
   const handleCancelTask = async (taskId: string) => {
+    setError("")
+    setNotice("")
     try {
       await tasksApi.deleteTask(taskId)
       setRecentTasks(prev => prev.filter(t => t.id !== taskId))
-    } catch (err: any) {
-      console.error("Failed to cancel task:", err)
+      setNotice("任务已取消，相关积分已退还")
+    } catch (err) {
+      setError(`取消失败：${describeApiError(err)}`)
     }
   }
 
-  const handleDownload = (url: string) => {
-    window.open(url, '_blank')
+  const handleDownload = async (url: string) => {
+    setError("")
+    setNotice("")
+    setFallbackUrl(null)
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = "generated_image.png"
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(blobUrl)
+    } catch {
+      // 不自动跳转：提供显式「在新标签页打开」入口
+      setFallbackUrl(url)
+      setError("直接下载失败，请点击“在新标签页打开”查看/保存结果")
+    }
   }
 
   // 图片压缩函数
@@ -450,6 +507,42 @@ export default function ImageGeneratePage() {
                 <h4 className="font-medium">生成配置</h4>
 
                 <div className="grid grid-cols-2 gap-4">
+                  {/* Channel */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      通道
+                    </label>
+                    <Select
+                      value={form.channel}
+                      onValueChange={(value) => setForm({ ...form, channel: value as GenerationChannel })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择通道" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {GENERATION_CHANNELS.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Watermark */}
+                  <div>
+                    <label className="block text-sm text-foreground-muted mb-2">
+                      水印
+                    </label>
+                    <div className="flex items-center gap-3 h-10 px-3 rounded-lg border border-border">
+                      <Switch
+                        checked={form.watermark}
+                        onCheckedChange={(checked) => setForm({ ...form, watermark: checked })}
+                      />
+                      <span className="text-sm">{form.watermark ? "添加水印" : "不添加水印"}</span>
+                    </div>
+                  </div>
+
                   {/* Size */}
                   <div>
                     <label className="block text-sm text-foreground-muted mb-2">
@@ -528,7 +621,22 @@ export default function ImageGeneratePage() {
               {error && (
                 <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span className="flex-1">{error}</span>
+                  {fallbackUrl && (
+                    <a
+                      href={fallbackUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary-400 underline whitespace-nowrap"
+                    >
+                      在新标签页打开
+                    </a>
+                  )}
+                </div>
+              )}
+              {notice && !error && (
+                <div className="p-3 bg-success/10 border border-success/20 rounded-lg text-success text-sm">
+                  {notice}
                 </div>
               )}
               <Button

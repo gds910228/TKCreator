@@ -25,8 +25,7 @@ import {
   Input,
   Progress,
 } from "@/components/ui"
-import { tasksApi, creditsApi, type Task, type CreateTaskRequest } from "@/lib/api"
-import { useAuthStore } from "@/lib/store"
+import { tasksApi, creditsApi, assetsApi, describeApiError, type Task, type CreateTaskRequest } from "@/lib/api"
 
 const models = [
   { id: "veo3", name: "Veo3", credits: 15, paid: false },
@@ -56,6 +55,9 @@ export default function ViralClonePage() {
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
+  const [uploadingImage, setUploadingImage] = useState(false)
+  const [notice, setNotice] = useState("")
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     model: "veo3_fast",
@@ -98,16 +100,42 @@ export default function ViralClonePage() {
     return Math.round(modelCredits * durationMultiplier * form.quantity)
   }
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
-    if (!files) return
+    if (!files || files.length === 0) return
 
-    // In production, upload to storage and get URL
-    // For now, just store mock URLs
-    const newImages = Array.from(files).map((file, i) =>
-      `https://example.com/upload/${Date.now()}-${i}.jpg`
-    )
-    setForm({ ...form, productImages: [...form.productImages, ...newImages] })
+    const room = 9 - form.productImages.length
+    if (room <= 0) {
+      setError("最多上传9张产品图片")
+      return
+    }
+
+    setError("")
+    setNotice("")
+    setUploadingImage(true)
+    const added: string[] = []
+    try {
+      for (const file of Array.from(files).slice(0, room)) {
+        if (!file.type.startsWith("image/")) {
+          setError("请选择图片文件")
+          continue
+        }
+        const formData = new FormData()
+        formData.append("file", file)
+        formData.append("is_public", "false")
+        // 走真实上传接口，获取真实 file_url（不再伪造 example.com）
+        const asset = await assetsApi.uploadAsset(formData)
+        added.push(asset.file_url)
+      }
+      if (added.length > 0) {
+        setForm((prev) => ({ ...prev, productImages: [...prev.productImages, ...added] }))
+      }
+    } catch (err) {
+      setError(describeApiError(err))
+    } finally {
+      setUploadingImage(false)
+      if (e.target) e.target.value = ""
+    }
   }
 
   const handleRemoveImage = (index: number) => {
@@ -152,25 +180,47 @@ export default function ViralClonePage() {
       setCreditsBalance(credits.balance)
 
       router.push("/dashboard")
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to create task:", err)
-      setError(err.message || "创建任务失败，请稍后重试")
+      setError(describeApiError(err))
     } finally {
       setLoading(false)
     }
   }
 
   const handleCancelTask = async (taskId: string) => {
+    setError("")
+    setNotice("")
     try {
       await tasksApi.deleteTask(taskId)
       setRecentTasks(prev => prev.filter(t => t.id !== taskId))
-    } catch (err: any) {
-      console.error("Failed to cancel task:", err)
+      setNotice("任务已取消，相关积分已退还")
+    } catch (err) {
+      setError(`取消失败：${describeApiError(err)}`)
     }
   }
 
-  const handleDownload = (url: string) => {
-    window.open(url, '_blank')
+  const handleDownload = async (url: string) => {
+    setError("")
+    setNotice("")
+    setFallbackUrl(null)
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = "viral_clone_result"
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(blobUrl)
+    } catch {
+      // 不自动跳转：提供显式「在新标签页打开」入口
+      setFallbackUrl(url)
+      setError("直接下载失败，请点击“在新标签页打开”查看/保存结果")
+    }
   }
 
   const getTaskLabel = (task: Task) => {
@@ -266,11 +316,18 @@ export default function ViralClonePage() {
                         accept="image/*"
                         multiple
                         onChange={handleImageUpload}
+                        disabled={uploadingImage}
                         className="hidden"
                       />
                       <div className="text-center">
-                        <Plus className="w-6 h-6 text-foreground-muted mx-auto mb-1" />
-                        <span className="text-xs text-foreground-muted">上传</span>
+                        {uploadingImage ? (
+                          <div className="w-6 h-6 border-2 border-primary-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                        ) : (
+                          <>
+                            <Plus className="w-6 h-6 text-foreground-muted mx-auto mb-1" />
+                            <span className="text-xs text-foreground-muted">上传</span>
+                          </>
+                        )}
                       </div>
                     </label>
                   )}
@@ -367,7 +424,22 @@ export default function ViralClonePage() {
               {error && (
                 <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span className="flex-1">{error}</span>
+                  {fallbackUrl && (
+                    <a
+                      href={fallbackUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary-400 underline whitespace-nowrap"
+                    >
+                      在新标签页打开
+                    </a>
+                  )}
+                </div>
+              )}
+              {notice && !error && (
+                <div className="p-3 bg-success/10 border border-success/20 rounded-lg text-success text-sm">
+                  {notice}
                 </div>
               )}
               <Button

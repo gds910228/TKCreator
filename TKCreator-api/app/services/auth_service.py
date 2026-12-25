@@ -28,6 +28,20 @@ if not settings.MOCK_MODE:
         print(f"[WARNING] Failed to initialize Supabase client: {e}")
         print(f"[INFO] Running in MOCK_MODE (in-memory storage)")
 
+# Service-role client used for privileged writes. It is kept separate from
+# ``supabase`` on purpose: supabase-py keeps the signed-in user's session on the
+# client after ``sign_in_with_password``, and any later table write through that
+# client would run as that user (and be rejected by Row Level Security) instead
+# of as the service role. Password verification therefore uses ``supabase`` while
+# everything privileged uses ``service_client``.
+service_client: Optional[Client] = None
+if supabase is not None:
+    try:
+        service_client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+    except Exception as error:  # pragma: no cover - surfaced at startup
+        print(f"[WARNING] Failed to initialize service-role client: {error}")
+
+
 # Thread pool for blocking Supabase calls
 _executor = ThreadPoolExecutor(max_workers=10)
 
@@ -64,9 +78,14 @@ async def send_sms_code(phone: str) -> bool:
 
 async def verify_code(phone: str, code: str) -> bool:
     """Verify SMS code"""
-    # DEV MODE: Accept any 6-digit code for development
-    # In production, remove this bypass
-    if code == "123456":
+    # Development bypass: only active when explicitly enabled AND the caller
+    # uses the configured code. It is disabled by default so a deployment that
+    # accepts real users cannot be entered with a known constant.
+    if (
+        settings.DEV_SMS_CODE_ENABLED
+        and settings.DEV_SMS_FIXED_CODE
+        and code == settings.DEV_SMS_FIXED_CODE
+    ):
         return True
 
     stored = _verification_codes.get(phone)
@@ -123,7 +142,7 @@ async def create_user(phone: str, password: str) -> dict:
         # Use admin API to create user with virtual email and real phone
         auth_response = await loop.run_in_executor(
             _executor,
-            lambda: supabase.auth.admin.create_user({
+            lambda: service_client.auth.admin.create_user({
                 "email": phone_email,  # Virtual email for password login
                 "phone": phone,        # Real phone for OTP
                 "password": password,
@@ -148,7 +167,7 @@ async def create_user(phone: str, password: str) -> dict:
 
     response = await loop.run_in_executor(
         _executor,
-        lambda: supabase.table("profiles").insert(profile_data).execute()
+        lambda: service_client.table("profiles").insert(profile_data).execute()
     )
 
     return response.data[0]
@@ -163,7 +182,7 @@ async def get_user_by_phone(phone: str) -> Optional[dict]:
     loop = asyncio.get_event_loop()
     response = await loop.run_in_executor(
         _executor,
-        lambda: supabase.table("profiles").select("*").eq("phone", phone).execute()
+        lambda: service_client.table("profiles").select("*").eq("phone", phone).execute()
     )
 
     if response.data:
@@ -180,7 +199,7 @@ async def get_user_by_id(user_id: str) -> Optional[dict]:
     loop = asyncio.get_event_loop()
     response = await loop.run_in_executor(
         _executor,
-        lambda: supabase.table("profiles").select("*").eq("id", user_id).execute()
+        lambda: service_client.table("profiles").select("*").eq("id", user_id).execute()
     )
 
     if response.data:
@@ -189,7 +208,7 @@ async def get_user_by_id(user_id: str) -> Optional[dict]:
         # Get user credits
         credits_response = await loop.run_in_executor(
             _executor,
-            lambda: supabase.table("credits").select("balance").eq("user_id", user_id).execute()
+            lambda: service_client.table("credits").select("balance").eq("user_id", user_id).execute()
         )
         if credits_response.data:
             user["credits"] = credits_response.data[0].get("balance", 0)
@@ -254,7 +273,7 @@ async def update_user(user_id: str, **kwargs) -> dict:
     loop = asyncio.get_event_loop()
     response = await loop.run_in_executor(
         _executor,
-        lambda: supabase.table("profiles").update(update_data).eq("id", user_id).execute()
+        lambda: service_client.table("profiles").update(update_data).eq("id", user_id).execute()
     )
 
     return response.data[0]
@@ -313,7 +332,7 @@ async def change_password(user_id: str, current_password: str, new_password: str
         print(f"[DEBUG auth_service] Fetching user data from profiles...", file=sys.stderr)
         profile_response = await loop.run_in_executor(
             _executor,
-            lambda: supabase.table("profiles").select("phone, email").eq("id", user_id).single().execute()
+            lambda: service_client.table("profiles").select("phone, email").eq("id", user_id).single().execute()
         )
 
         if not profile_response.data:
@@ -347,12 +366,6 @@ async def change_password(user_id: str, current_password: str, new_password: str
         # Update password using Supabase Admin API
         # Create a fresh admin client to avoid conflicts with sign_in_with_password
         print(f"[DEBUG auth_service] Creating fresh admin client for password update...", file=sys.stderr)
-        from supabase import create_client as create_admin_client
-        admin_client = create_admin_client(
-            settings.SUPABASE_URL,
-            settings.SUPABASE_SERVICE_KEY
-        )
-
         await loop.run_in_executor(
             _executor,
             lambda: admin_client.auth.admin.update_user_by_id(
@@ -418,7 +431,7 @@ async def reset_password(user_id: str, new_password: str) -> bool:
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(
             _executor,
-            lambda: supabase.auth.admin.update_user_by_id(
+            lambda: service_client.auth.admin.update_user_by_id(
                 user_id,
                 {"password": new_password}
             )

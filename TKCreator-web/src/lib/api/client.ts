@@ -1,6 +1,12 @@
 import { logger } from '../logger'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010'
+// Empty base means same-origin: the Next.js dev server proxies /api/v1 to the
+// backend (see next.config.js rewrites), which is what the platform preview
+// iframe needs. When NEXT_PUBLIC_API_URL is set explicitly it wins, but any
+// trailing "/api/v1" is stripped so callers may use either form.
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || '')
+  .replace(/\/+$/, '')
+  .replace(/\/api\/v1$/, '')
 
 interface RequestOptions extends RequestInit {
   token?: string

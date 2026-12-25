@@ -127,20 +127,46 @@ async def get_user_assets(
 
 
 async def delete_asset(asset_id: str, user_id: str) -> bool:
-    """Delete an asset"""
-    # Get asset to get storage path
-    asset = await get_asset(asset_id, user_id)
-    if not asset:
+    """Delete an asset the caller owns, including its stored bytes."""
+    # Ownership is enforced on the lookup itself: the public-asset branch of
+    # ``get_asset`` must never be used for deletion, otherwise one user could
+    # delete the stored object of another user's public asset.
+    response = (
+        supabase.table("assets")
+        .select("*")
+        .eq("id", asset_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not response.data:
         return False
 
-    # Delete from storage
-    if asset.get("storage_path"):
-        try:
-            supabase.storage.from_(settings.STORAGE_BUCKET).remove([asset["storage_path"]])
-        except Exception:
-            pass  # Continue even if storage delete fails
+    asset = response.data[0]
 
-    # Delete from database
+    # Bytes may live in object storage (storage_path) or in the legacy local
+    # uploads directory (/uploads/<name>).
+    storage_path = asset.get("storage_path")
+    if storage_path:
+        try:
+            from app.services import object_storage
+
+            object_storage.object_storage.delete(storage_path, prefix=str(user_id))
+        except Exception:  # noqa: BLE001 - the DB row must still be removed
+            pass
+
+    file_url = (asset.get("file_url") or "").strip()
+    if file_url.startswith("/uploads/"):
+        filename = file_url.split("/uploads/", 1)[1]
+        if filename and ".." not in filename and "/" not in filename:
+            try:
+                from pathlib import Path
+
+                local_path = Path("public/uploads") / filename
+                if local_path.exists():
+                    local_path.unlink()
+            except Exception:  # noqa: BLE001
+                pass
+
     supabase.table("assets").delete().eq("id", asset_id).eq("user_id", user_id).execute()
 
     return True

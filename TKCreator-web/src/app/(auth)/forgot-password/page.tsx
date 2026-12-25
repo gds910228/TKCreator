@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Phone, Lock, Eye, EyeOff, ArrowLeft, CheckCircle, AlertCircle } from "lucide-react"
 import { Button, Input, Card, CardContent } from "@/components/ui"
+import { authApi } from "@/lib/api"
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
@@ -57,17 +58,7 @@ export default function ForgotPasswordPage() {
 
     try {
       const formattedPhone = formatPhone(phone)
-      const response = await fetch("http://localhost:8010/api/v1/auth/reset-password/send-code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: formattedPhone }),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || data.detail || "发送失败")
-      }
+      await authApi.sendResetCode(formattedPhone)
 
       // Start countdown
       setCountdown(60)
@@ -102,17 +93,7 @@ export default function ForgotPasswordPage() {
 
     try {
       const formattedPhone = formatPhone(phone)
-      const response = await fetch("http://localhost:8010/api/v1/auth/reset-password/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: formattedPhone, code }),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || data.detail || "验证失败")
-      }
+      await authApi.verifyResetCode(formattedPhone, code)
 
       setStep("reset")
     } catch (err: unknown) {
@@ -144,21 +125,11 @@ export default function ForgotPasswordPage() {
 
     try {
       const formattedPhone = formatPhone(phone)
-      const response = await fetch("http://localhost:8010/api/v1/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: formattedPhone,
-          code: code,
-          new_password: passwordForm.newPassword,
-        }),
+      await authApi.resetPassword({
+        phone: formattedPhone,
+        code: code,
+        new_password: passwordForm.newPassword,
       })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || data.detail || "重置密码失败")
-      }
 
       setSuccessMessage("密码重置成功！即将跳转到登录页面...")
 

@@ -24,8 +24,7 @@ import {
   Input,
   Progress,
 } from "@/components/ui"
-import { tasksApi, creditsApi, type Task, type CreateTaskRequest } from "@/lib/api"
-import { useAuthStore } from "@/lib/store"
+import { tasksApi, creditsApi, describeApiError, type Task, type CreateTaskRequest } from "@/lib/api"
 
 // Mock templates - in production, these would come from API
 const templates = [
@@ -64,6 +63,8 @@ export default function OneClickGeneratePage() {
   const [error, setError] = useState("")
   const [creditsBalance, setCreditsBalance] = useState<number>(20)
   const [recentTasks, setRecentTasks] = useState<Task[]>([])
+  const [notice, setNotice] = useState("")
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     template: "template_1",
@@ -142,25 +143,47 @@ export default function OneClickGeneratePage() {
       setCreditsBalance(credits.balance)
 
       router.push("/dashboard")
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to create task:", err)
-      setError(err.message || "创建任务失败，请稍后重试")
+      setError(describeApiError(err))
     } finally {
       setLoading(false)
     }
   }
 
   const handleCancelTask = async (taskId: string) => {
+    setError("")
+    setNotice("")
     try {
       await tasksApi.deleteTask(taskId)
       setRecentTasks(prev => prev.filter(t => t.id !== taskId))
-    } catch (err: any) {
-      console.error("Failed to cancel task:", err)
+      setNotice("任务已取消，相关积分已退还")
+    } catch (err) {
+      setError(`取消失败：${describeApiError(err)}`)
     }
   }
 
-  const handleDownload = (url: string) => {
-    window.open(url, '_blank')
+  const handleDownload = async (url: string) => {
+    setError("")
+    setNotice("")
+    setFallbackUrl(null)
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = "one_click_result"
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(blobUrl)
+    } catch {
+      // 不自动跳转：提供显式「在新标签页打开」入口
+      setFallbackUrl(url)
+      setError("直接下载失败，请点击“在新标签页打开”查看/保存结果")
+    }
   }
 
   const getTaskLabel = (task: Task) => {
@@ -340,7 +363,22 @@ export default function OneClickGeneratePage() {
               {error && (
                 <div className="p-3 bg-error/10 border border-error/20 rounded-lg flex items-start gap-2 text-error text-sm">
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span className="flex-1">{error}</span>
+                  {fallbackUrl && (
+                    <a
+                      href={fallbackUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary-400 underline whitespace-nowrap"
+                    >
+                      在新标签页打开
+                    </a>
+                  )}
+                </div>
+              )}
+              {notice && !error && (
+                <div className="p-3 bg-success/10 border border-success/20 rounded-lg text-success text-sm">
+                  {notice}
                 </div>
               )}
               <Button

@@ -42,3 +42,11 @@ class TaskResponse(BaseModel):
     created_at: str
     updated_at: Optional[str] = None
     completed_at: Optional[str] = None
+    # Fields the front-end reads back from the task row.
+    channel: Optional[str] = None
+    credits_cost: Optional[int] = None
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    thumbnail_urls: Optional[List[str]] = None
+    started_at: Optional[str] = None
+    external_task_id: Optional[str] = None

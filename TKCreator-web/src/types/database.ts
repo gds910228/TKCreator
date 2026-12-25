@@ -21,7 +21,15 @@ export type AssetType = 'image' | 'video' | 'audio' | 'document'
 export type DigitalHumanType = 'advanced' | 'sora2' | 'veo3'
 export type DigitalHumanStatus = 'pending' | 'active' | 'processing' | 'failed' | 'deleted'
 export type VideoTaskType = 'one_click' | 'viral_clone' | 'video_model' | 'image_model'
-export type AIModel = 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1' | 'nano_banana_pro'
+export type GenerationChannel = 'rabbit' | 'ark'
+export type VideoMode = 'first_frame' | 'first_last' | 'reference_images'
+export type AIModel =
+  | 'sora-2' | 'sora-2-pro' | 'veo3' | 'veo3.1'
+  | 'doubao-seedance-2-0-mini-260615'
+  | 'doubao-seedream-5-0-pro-260628'
+  | 'nano_banana_pro' | 'nano-banana' | 'nano-banana-pro'
+  | 'nano-banana-pro-2k' | 'nano-banana-pro-4k'
+  | 'flux-kontext-pro' | 'flux-kontext-max'
 export type TaskStatus = 'pending' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
 export type TikTokAccountType = 'creator' | 'business' | 'shop'
 export type TikTokAccountStatus = 'active' | 'expired' | 'revoked' | 'suspended'
@@ -139,6 +147,7 @@ export interface VideoTask {
   user_id: string
   task_type: VideoTaskType
   model: AIModel
+  channel: GenerationChannel
   status: TaskStatus
   input_params: Json
   output_urls: string[] | null
@@ -228,6 +237,7 @@ export interface VideoTaskInsert {
   user_id: string
   task_type: VideoTaskType
   model: AIModel
+  channel?: GenerationChannel
   status?: TaskStatus
   input_params?: Json
   output_urls?: string[] | null
@@ -291,6 +301,15 @@ export interface VideoTaskInputParams {
   duration?: number
   resolution?: string
   quantity?: number
+  // 本轮新增（与后端契约对齐）
+  channel?: GenerationChannel
+  watermark?: boolean
+  mode?: VideoMode
+  duration_seconds?: number
+  first_frame_url?: string
+  last_frame_url?: string
+  reference_image_urls?: string[]
+  reference_images?: { role: 'reference_image'; url: string }[]
 }
 
 export interface CreateVideoTaskRequest {
